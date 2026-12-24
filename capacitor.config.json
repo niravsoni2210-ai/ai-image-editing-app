@@ -1,0 +1,1 @@
+{ "appId": "com.twishiv.editstudio", "appName": "Edit Studio", "webDir": "dist", "backgroundColor": "#151515", "loggingBehavior": "debug", "plugins": { "SystemBars": { "style": "DARK" } }, "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false } }

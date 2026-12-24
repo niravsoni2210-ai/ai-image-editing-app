@@ -1,0 +1,15 @@
+import { DBSchema, openDB } from 'idb';
+import type { PhotoDoc } from './engine/photo'; import type { VideoDoc } from './engine/video';
+export interface Project { id: string; kind: 'photo' | 'video'; name: string; created: number; updated: number; thumb?: Blob; photo?: PhotoDoc; video?: VideoDoc; assets: string[] }
+interface S extends DBSchema { projects: { key: string; value: Project; indexes: { updated: number } }; assets: { key: string; value: { id: string; blob: Blob; name: string; at: number } } }
+const db = openDB<S>('edit-studio', 1, { upgrade(d) { d.createObjectStore('projects', { keyPath: 'id' }).createIndex('updated', 'updated'); d.createObjectStore('assets', { keyPath: 'id' }); } });
+export const putAsset = async (blob: Blob, name = '') => { const id = crypto.randomUUID(); try { await (await db).put('assets', { id, blob, name, at: Date.now() }); } catch (e) { if ((e as Error).name === 'QuotaExceededError') throw new Error('The phone is out of storage space. Free some space and try again.'); throw e; } return id; };
+export const getAsset = async (id: string) => { const a = await (await db).get('assets', id); if (!a) throw new Error('A file used by this project is missing.'); return a.blob; };
+export const dropAsset = async (id: string) => (await db).delete('assets', id);
+export const saveProject = async (p: Project) => { await (await db).put('projects', p); };
+export const getProject = async (id: string) => (await db).get('projects', id);
+export const listProjects = async () => (await (await db).getAllFromIndex('projects', 'updated')).reverse();
+export async function deleteProject(id: string) { const d = await db; await d.delete('projects', id); await sweep(); }
+export async function duplicateProject(id: string) { const p = await getProject(id); if (!p) return; const n = Date.now(); await saveProject({ ...structuredClone(p), id: crypto.randomUUID(), name: p.name + ' copy', created: n, updated: n }); }
+/** Removes files no project refers to (undone AI edits, deleted projects). New files are skipped: their project may still be saving. */
+export async function sweep() { const d = await db, used = new Set((await d.getAll('projects')).flatMap((p) => p.assets)); for (const k of await d.getAllKeys('assets')) if (!used.has(k)) { const a = await d.get('assets', k); if (a && Date.now() - a.at > 600000) await d.delete('assets', k); } }

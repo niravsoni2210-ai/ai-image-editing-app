@@ -1,0 +1,15 @@
+node_modules
+dist
+*.keystore
+signing.properties
+local.properties
+.gradle
+build
+tests/out
+release
+
+.env*
+*.jks
+*.p12
+*.apk
+*.aab

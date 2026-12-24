@@ -1,0 +1,82 @@
+import { clamp, ctx, decode, fit, mk, toB64, toBlob } from './canvas';
+import { maskBounds } from './mask';
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+const RATIOS: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 1.5], ['3:4', 0.75], ['4:3', 4 / 3], ['4:5', 0.8], ['5:4', 1.25], ['9:16', 9 / 16], ['16:9', 16 / 9]];
+export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.0336, '2K': 0.0504 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.0336, '2K': 0.0336 } }] as const;
+export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07; // Google price list, checked 2026-12-24
+export type Quality = '1K' | '2K';
+export const imagePrice = (m: string, q: Quality) => (IMAGE_MODELS.find((x) => x.id === m) || IMAGE_MODELS[0]).price[q];
+
+export interface Plan { sx: number; sy: number; sw: number; sh: number; aspect: string; pw: number; ph: number; ox: number; oy: number; k: number }
+/** Chooses which part of the photo to send. A tight crop around the area gives the model, and so the result, far more detail there. */
+export function planCrop(W: number, H: number, b: { x: number; y: number; w: number; h: number } | null, long: number): Plan {
+  if (b) {
+    const cx = (b.x + b.w / 2) * W, cy = (b.y + b.h / 2) * H, m = 0.35 * Math.max(b.w * W, b.h * H); const need = Math.min(512, Math.min(W, H)), nw = Math.max(b.w * W + 2 * m, need), nh = Math.max(b.h * H + 2 * m, need); let best: Plan | null = null, area = Infinity;
+    for (const [n, r] of RATIOS) { let w = Math.max(nw, nh * r), h = w / r; if (w > W || h > H) continue; w = Math.round(w); h = Math.round(h); if (w * h < area) { area = w * h; best = { sx: Math.round(clamp(cx - w / 2, 0, W - w)), sy: Math.round(clamp(cy - h / 2, 0, H - h)), sw: w, sh: h, aspect: n, pw: 0, ph: 0, ox: 0, oy: 0, k: 1 }; } }
+    if (best && best.sw * best.sh < W * H * 0.8) { const [pw, ph] = fit(best.sw, best.sh, long); return { ...best, pw, ph, k: pw / best.sw }; }
+  }
+  const r = W / H, a = RATIOS.reduce((p, c) => (Math.abs(Math.log(c[1] / r)) < Math.abs(Math.log(p[1] / r)) ? c : p)); const [w, h] = fit(W, H, long); const pw = r > a[1] ? w : Math.round(h * a[1]), ph = r > a[1] ? Math.round(w / a[1]) : h;
+  return { sx: 0, sy: 0, sw: W, sh: H, aspect: a[0], pw, ph, ox: Math.round((pw - w) / 2), oy: Math.round((ph - h) / 2), k: w / W };
+}
+export function cutCrop(base: HTMLCanvasElement, p: Plan) {
+  const c = mk(p.pw, p.ph), x = ctx(c); x.imageSmoothingQuality = 'high'; if (p.ox || p.oy) { x.filter = 'blur(24px)'; x.drawImage(base, -20, -20, p.pw + 40, p.ph + 40); x.filter = 'none'; }
+  x.drawImage(base, p.sx, p.sy, p.sw, p.sh, p.ox, p.oy, p.pw - 2 * p.ox, p.ph - 2 * p.oy); return c;
+}
+/** Puts the AI result back: removes any overall colour drift, then copies only the masked pixels. */
+export function composite(base: HTMLCanvasElement, edit: HTMLCanvasElement, p: Plan, mask: HTMLCanvasElement | null): { out: HTMLCanvasElement; drift: number } {
+  const e = mk(p.sw, p.sh), ex = ctx(e, true); ex.imageSmoothingQuality = 'high'; const fx = edit.width / p.pw, fy = edit.height / p.ph; ex.drawImage(edit, p.ox * fx, p.oy * fy, (p.pw - 2 * p.ox) * fx, (p.ph - 2 * p.oy) * fy, 0, 0, p.sw, p.sh);
+  let drift = 0; const out = mk(base.width, base.height), x = ctx(out); x.drawImage(base, 0, 0); if (!mask) { x.drawImage(e, p.sx, p.sy); return { out, drift }; }
+  const m = mk(p.sw, p.sh), mx = ctx(m); mx.imageSmoothingQuality = 'high'; mx.drawImage(mask, -p.sx, -p.sy, base.width, base.height);
+  { const [w, h] = fit(p.sw, p.sh, 160), g = (s: CanvasImageSource, sx = 0, sy = 0) => { const c = mk(w, h), q = ctx(c, true); q.drawImage(s, sx, sy, p.sw, p.sh, 0, 0, w, h); return q.getImageData(0, 0, w, h).data; }; const a = g(base, p.sx, p.sy), b = g(e), mm = g(m); const dl: number[][] = [[], [], []];
+    for (let i = 0; i < a.length; i += 4) if (mm[i + 3] < 4) for (let c = 0; c < 3; c++) dl[c].push(a[i + c] - b[i + c]);
+    if (dl[0].length > 60) { const off = dl.map((v) => { const s = Float32Array.from(v).sort(); return s[s.length >> 1]; }); const rest = dl.reduce((t, v, c) => t + v.reduce((q, z) => q + Math.abs(z - off[c]), 0) / v.length, 0) / 3; drift = rest;
+      if (off.some((v) => Math.abs(v) >= 1.5) && off.every((v) => Math.abs(v) < 40)) { const im = ex.getImageData(0, 0, p.sw, p.sh), d = im.data; for (let i = 0; i < d.length; i += 4) { d[i] += off[0]; d[i + 1] += off[1]; d[i + 2] += off[2]; } ex.putImageData(im, 0, 0); } } }
+  ex.globalCompositeOperation = 'destination-in'; ex.drawImage(m, 0, 0); x.drawImage(e, p.sx, p.sy); return { out, drift };
+}
+
+export class AiError extends Error { constructor(m: string, public status = 0) { super(m); } }
+export function friendly(status: number, msg: string) {
+  if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
+  if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
+}
+async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
+  for (let i = 0; ; i++) {
+    let r: Response; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
+    catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.'); }
+    if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
+    if ((r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
+  }
+}
+export function findMedia(n: unknown, type: 'image' | 'video'): { data?: string; uri?: string; mime: string } | null {
+  const steps = (n as { steps?: { type: string; content?: Record<string, string>[] }[] })?.steps || []; for (const s of [...steps].reverse()) if (s.type === 'model_output') for (const c of [...(s.content || [])].reverse()) if (c.type === type && (c.data || c.uri)) return { data: c.data, uri: c.uri, mime: c.mime_type || (type === 'image' ? 'image/png' : 'video/mp4') }; return null;
+}
+const refusal = (j: unknown) => { const t = ((j as { steps?: { type: string; content?: { text?: string }[] }[] })?.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join(' ').trim(); return t ? `The AI declined: ${t.slice(0, 220)}` : 'The AI returned nothing. Its safety filter may have blocked this request; try different wording.'; };
+const b64Blob = (s: string, type: string) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type }); };
+
+export function editPrompt(cmd: string, words: string, i: number, n: number, padded: boolean) {
+  return `Edit this photo according to this instruction: "${cmd}".\n${words ? `Change only the ${words}. ` : ''}Keep everything else exactly as it is: identity and face of anyone shown, pose, framing, background, lighting and colours. Do not crop, zoom, shift or reframe; the result must line up exactly with the input photo. Match the photo's grain and sharpness and keep it photorealistic.${padded ? ' The blurred border is padding: leave it as it is.' : ''}${n > 1 ? ` This is option ${i + 1} of ${n}: give a distinct, plausible interpretation.` : ''}`;
+}
+export const removePrompt = 'Remove the object or person marked in solid magenta and fill the space with what would naturally be behind it. Keep everything outside the magenta area exactly as it is: do not crop, zoom, shift or reframe. No magenta may remain.';
+export async function editImage(o: { key: string; model: string; quality: Quality; prompt: string; input: HTMLCanvasElement; aspect: string; signal: AbortSignal }) {
+  const data = await toB64(await toBlob(o.input, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
+  const j = await post(`${API}/interactions`, { model: o.model, input: [{ type: 'text', text: o.prompt }, { type: 'image', mime_type: 'image/jpeg', data }], response_format: f }, o.key, o.signal); const im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return decode(b64Blob(im.data, im.mime));
+}
+export async function makeVideo(o: { key: string; prompt: string; image?: HTMLCanvasElement; aspect: '16:9' | '9:16'; seconds: number; signal: AbortSignal; onStatus: (s: string) => void }): Promise<Blob> {
+  const input: unknown = o.image ? [{ type: 'image', mime_type: 'image/jpeg', data: await toB64(await toBlob(o.image, 'image/jpeg', 0.92)) }, { type: 'text', text: o.prompt }] : o.prompt; o.onStatus('Creating your clip. This can take a few minutes.');
+  const j = await post(`${API}/interactions`, { model: VIDEO_MODEL, input, response_format: { type: 'video', aspect_ratio: o.aspect, duration: `${o.seconds}s`, delivery: 'uri' } }, o.key, o.signal); const v = findMedia(j, 'video'); if (v?.data) return b64Blob(v.data, v.mime); if (!v?.uri) throw new AiError(refusal(j));
+  const id = /files\/([\w-]+)/.exec(v.uri)?.[1]; if (!id) throw new AiError('The AI service returned a video link the app does not recognise.'); const h = { 'x-goog-api-key': o.key }; o.onStatus('Finishing the clip…');
+  // The clip is already paid for at this point, so a dropped connection must not lose it.
+  const get = async (url: string) => { for (let n = 0; ; n++) { try { const r = await fetch(url, { headers: h, signal: o.signal }); if (r.ok) return r; if (r.status < 500 && r.status !== 429) throw new AiError(friendly(r.status, 'The clip could not be downloaded.'), r.status); } catch (e) { if (o.signal.aborted || e instanceof AiError) throw e; } if (n >= 7) throw new AiError('The clip was made, but the connection dropped before it could be downloaded.'); o.onStatus('Connection lost. Trying again…'); await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** n, 15000))); } };
+  let ready = false; for (let i = 0; i < 150 && !ready; i++) { const s = await (await get(`${API}/files/${id}`)).json(); if (s.state === 'FAILED') throw new AiError('The AI service could not finish this clip.'); ready = s.state === 'ACTIVE'; if (!ready) await new Promise((r) => setTimeout(r, 4000)); } if (!ready) throw new AiError('The clip is taking too long. Try again later.');
+  o.onStatus('Downloading…'); return new Blob([await (await get(`${API}/files/${id}:download?alt=media`)).arrayBuffer()], { type: 'video/mp4' });
+}
+export interface Word { text: string; start: number; end: number }
+export function findWords(j: unknown): Word[] {
+  const sec = (v?: string) => parseFloat(v || ''); const steps = (j as { steps?: { content?: { annotations?: { type: string; text?: string; start_offset?: string; end_offset?: string }[] }[] }[] })?.steps || [];
+  return steps.flatMap((s) => s.content || []).flatMap((c) => c.annotations || []).filter((a) => a.type === 'word_info' && a.text?.trim()).map((a) => ({ text: a.text!.trim(), start: sec(a.start_offset), end: sec(a.end_offset) })).filter((w) => w.start >= 0 && w.end >= w.start).sort((a, b) => a.start - b.start);
+}
+/** Speech to text with a start and end time for every word. */
+export const transcribe = async (key: string, wavB64: string, signal: AbortSignal) => findWords(await post(`${API}/interactions`, { model: 'gemini-transcribe-1', input: [{ type: 'audio', data: wavB64, mime_type: 'audio/wav' }], generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim', timestamp_granularities: ['word'] } } } }, key, signal));
+/** Free request that only asks whether this key may use a model. */
+export async function checkKey(key: string, model: string) { let r: Response; try { r = await fetch(`${API}/models/${model}`, { headers: { 'x-goog-api-key': key } }); } catch { throw new AiError('Could not reach the AI service. Check your internet connection.'); } if (r.ok) return; const j = await r.json().catch(() => null); throw new AiError(friendly(r.status, (Array.isArray(j) ? j[0] : j)?.error?.message || ''), r.status); }
+export { maskBounds };
