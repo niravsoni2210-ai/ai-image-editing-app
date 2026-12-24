@@ -4,9 +4,14 @@ import { clamp, ctx, decode, fit, mk, uid } from './canvas'; import { Adjust, fi
 
 export type TransKind = 'none' | 'dissolve' | 'black' | 'slide' | 'wipe' | 'zoom';
 export const TRANSITIONS: { id: TransKind; label: string }[] = [{ id: 'none', label: 'None' }, { id: 'dissolve', label: 'Dissolve' }, { id: 'black', label: 'Dip to black' }, { id: 'slide', label: 'Slide' }, { id: 'wipe', label: 'Wipe' }, { id: 'zoom', label: 'Zoom' }];
-export interface Clip { id: string; asset: string; kind: 'video' | 'image'; name: string; srcDur: number; vw: number; vh: number; hasAudio: boolean; in: number; out: number; speed: number; volume: number; fit: 'contain' | 'cover'; zoom: number; px: number; py: number; motion: 'none' | 'in' | 'out'; adjust: Adjust; filter: { id: string; amount: number }; trans: { kind: TransKind; dur: number }; keys?: Key<Cam>[]; rev?: { asset: string; in: number; out: number; srcDur: number } } // key times are in the clip's own footage; rev = the original of a reversed clip
-export interface Music { asset: string; name: string; srcDur: number; offset: number; start: number; volume: number; fade: boolean }
-export interface VideoDoc { aspect: Aspect; fps: 24 | 30 | 60; clips: Clip[]; layers: Layer[]; music: Music | null }
+export interface Clip { id: string; asset: string; kind: 'video' | 'image'; name: string; srcDur: number; vw: number; vh: number; hasAudio: boolean; in: number; out: number; speed: number; volume: number; fit: 'contain' | 'cover'; zoom: number; px: number; py: number; motion: 'none' | 'in' | 'out'; adjust: Adjust; filter: { id: string; amount: number }; trans: { kind: TransKind; dur: number }; keys?: Key<Cam>[]; rev?: { asset: string; in: number; out: number; srcDur: number }; voice?: Voice; scene?: Scene } // key times are in the clip's own footage; rev = the original of a reversed clip
+/** Spoken line that belongs to a clip, so it moves, copies and goes with it. It starts `delay` seconds into the clip and always plays to its end. */
+export interface Voice { asset: string; dur: number; delay: number; volume: number }
+/** What a clip made by the creator was made from, so it can be made again. */
+export interface Scene { say: string; show: string; footage: boolean }
+export interface Story { look: string; voice: string; lang: string; subject: string; ref?: string }
+export interface Music { asset: string; name: string; srcDur: number; offset: number; start: number; volume: number; fade: boolean; duck?: boolean; loop?: boolean }
+export interface VideoDoc { aspect: Aspect; fps: 24 | 30 | 60; clips: Clip[]; layers: Layer[]; music: Music | null; story?: Story }
 export type Aspect = '9:16' | '16:9' | '1:1' | '4:5'; export const ASPECTS: Record<Aspect, number> = { '9:16': 9 / 16, '16:9': 16 / 9, '1:1': 1, '4:5': 0.8 };
 export const newVideoDoc = (): VideoDoc => ({ aspect: '9:16', fps: 30, clips: [], layers: [], music: null });
 export const clipDur = (c: Clip) => (c.out - c.in) / c.speed;
@@ -19,13 +24,20 @@ export const activeSlots = (slots: Slot[], t: number) => slots.filter((s) => t >
 export const srcTime = (s: Slot, t: number) => clamp(s.clip.in + (t - s.start) * s.clip.speed, s.clip.in, Math.max(s.clip.in, s.clip.out - 0.001));
 export function splitAt(d: VideoDoc, t: number): VideoDoc | null {
   const s = activeSlots(layout(d).slots, t).at(-1); if (!s) return null; const at = srcTime(s, t); if (at - s.clip.in < 0.1 || s.clip.out - at < 0.1) return null;
-  const a: Clip = { ...s.clip, out: at, trans: { kind: 'none', dur: 0.5 } }, b: Clip = { ...s.clip, id: uid(), in: at }; return { ...d, clips: d.clips.flatMap((c) => (c.id === s.clip.id ? [a, b] : [c])) };
+  const a: Clip = { ...s.clip, out: at, trans: { kind: 'none', dur: 0.5 } }, b: Clip = { ...s.clip, id: uid(), in: at, voice: undefined, scene: undefined }; return { ...d, clips: d.clips.flatMap((c) => (c.id === s.clip.id ? [a, b] : [c])) };
 }
+/** Captions follow the clip they belong to when clips are moved, trimmed or removed. */
+export function reflow(old: VideoDoc, d: VideoDoc): VideoDoc {
+  if (old.clips === d.clips || !d.layers.some((l) => l.of)) return d; const a = new Map(layout(old).slots.map((s) => [s.clip.id, s.start])), b = new Map(layout(d).slots.map((s) => [s.clip.id, s.start]));
+  return { ...d, layers: d.layers.flatMap((l) => { if (!l.of) return [l]; const y = b.get(l.of), x = a.get(l.of) ?? y; return y === undefined ? [] : y === x ? [l] : [{ ...l, start: l.start! + y - x!, end: l.end! + y - x! }]; }) };
+}
+/** A second copy of a clip right after it, with its own captions. */
+export function copyClip(d: VideoDoc, id: string): VideoDoc { const n = uid(), clips = d.clips.flatMap((c) => (c.id === id ? [c, { ...c, id: n }] : [c])), at = (q: Clip[], k: string) => layout({ ...d, clips: q }).slots.find((s) => s.clip.id === k)?.start ?? 0, by = at(clips, n) - at(d.clips, id); const caps = d.layers.filter((l) => l.of === id).map((l) => ({ ...l, id: uid(), of: n, start: l.start! + by, end: l.end! + by })); return { ...d, clips, layers: [...d.layers, ...caps] }; }
 export const outputSize = (a: Aspect, short: number): [number, number] => { const r = ASPECTS[a], e = (v: number) => Math.round(v / 2) * 2; return r >= 1 ? [e(short * r), e(short)] : [e(short), e(short / r)]; };
 
 /** Zoom and position of a clip at a moment in its footage. */
 export const clipAt = (c: Clip, src: number): Clip => (c.keys?.length ? { ...c, ...valueAt(c.keys, src) } : c);
-export const docAssets = (d: VideoDoc) => [...new Set([...d.clips.flatMap((c) => (c.rev ? [c.asset, c.rev.asset] : [c.asset])), ...(d.music ? [d.music.asset] : [])])];
+export const docAssets = (d: VideoDoc) => [...new Set([...d.clips.flatMap((c) => (c.rev ? [c.asset, c.rev.asset] : [c.asset])), ...(d.music ? [d.music.asset] : []), ...d.clips.flatMap((c) => (c.voice ? [c.voice.asset] : [])), ...(d.story?.ref ? [d.story.ref] : [])])];
 
 export async function probe(file: Blob, name: string, asset: string): Promise<Clip> {
   const base = { id: uid(), asset, name, in: 0, speed: 1, volume: 1, fit: 'contain' as const, zoom: 1, px: 0, py: 0, motion: 'none' as const, adjust: neutral(), filter: { id: '', amount: 100 }, trans: { kind: 'none' as const, dur: 0.5 } };
@@ -57,15 +69,22 @@ export function drawFrame(x: CanvasRenderingContext2D, d: VideoDoc, slots: Slot[
 }
 /** Volume of a clip at time t, crossfading under a transition. */
 export function gainAt(slots: Slot[], s: Slot, t: number) { const prev = slots[s.i - 1]; let g = s.clip.volume; if (prev?.over && t < s.start + prev.over) g *= (t - s.start) / prev.over; if (s.over && t > s.end - s.over) g *= (s.end - t) / s.over; return Math.max(0, g); }
-export const musicGain = (m: Music, t: number, total: number) => (t < m.start ? 0 : m.volume * (m.fade ? clamp(Math.min((t - m.start) / 1, (total - t) / 2), 0, 1) : 1));
+export interface Line { id: string; v: Voice; start: number; end: number }
+/** Every spoken line with its place on the timeline. */
+export const spoken = (slots: Slot[], total: number): Line[] => slots.flatMap((s) => { const v = s.clip.voice; if (!v || v.volume <= 0) return []; const start = s.start + v.delay; return start < total ? [{ id: 'voice' + s.clip.id, v, start, end: Math.min(total, start + v.dur) }] : []; });
+const DUCK = 0.3, RAMP = 0.35;
+/** 1 while nobody speaks, easing down to a third during speech. Short gaps between lines stay low, so the music does not pump. */
+export function duckAt(lines: Line[], t: number) { let k = 0; for (const l of lines) k = Math.max(k, clamp(Math.min((t - l.start) / RAMP + 1, (l.end - t) / RAMP + 2.6), 0, 1)); return 1 - (1 - DUCK) * k; }
+export const musicEnd = (m: Music, total: number) => (m.loop ? total : Math.min(total, m.start + m.srcDur - m.offset));
+export const musicGain = (m: Music, t: number, total: number, lines: Line[] = []) => (t < m.start ? 0 : m.volume * (m.fade ? clamp(Math.min((t - m.start) / 1, (total - t) / 2), 0, 1) : 1) * (m.duck ? duckAt(lines, t) : 1));
 
 const images = new Map<string, HTMLCanvasElement>(); export async function clipImage(asset: string) { let c = images.get(asset); if (!c) { c = await decode(await getAsset(asset), 2560); images.set(asset, c); if (images.size > 12) images.delete(images.keys().next().value!); } return c; }
 
 export class Player {
-  t = 0; playing = false; private els = new Map<string, HTMLVideoElement>(); private imgs = new Map<string, HTMLCanvasElement>(); private music: HTMLAudioElement | null = null; private musicAsset = ''; private raf = 0; private last = 0; private slots: Slot[] = []; private total = 0; private urls = new Map<string, string>(); private dead = false; hideLayers = false;
+  t = 0; playing = false; private els = new Map<string, HTMLVideoElement>(); private imgs = new Map<string, HTMLCanvasElement>(); private music: HTMLAudioElement | null = null; private musicAsset = ''; private lines: Line[] = []; private voices = new Map<string, HTMLAudioElement>(); private raf = 0; private last = 0; private slots: Slot[] = []; private total = 0; private urls = new Map<string, string>(); private dead = false; hideLayers = false;
   constructor(private canvas: HTMLCanvasElement, private doc: VideoDoc, private onTime: (t: number, playing: boolean) => void) { this.setDoc(doc); }
-  setDoc(d: VideoDoc) { this.doc = d; const l = layout(d); this.slots = l.slots; this.total = l.total; this.t = Math.min(this.t, Math.max(0, l.total - 0.001)); const [w, h] = outputSize(d.aspect, 540); if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    for (const [id, e] of this.els) if (!d.clips.some((c) => c.id === id && c.asset === e.dataset.asset)) this.drop(id, e); void this.syncMusic(); this.sync(); this.draw(); }
+  setDoc(d: VideoDoc) { this.doc = d; const l = layout(d); this.slots = l.slots; this.total = l.total; this.lines = spoken(l.slots, l.total); this.t = Math.min(this.t, Math.max(0, l.total - 0.001)); const [w, h] = outputSize(d.aspect, 540); if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    for (const [id, e] of this.els) if (!d.clips.some((c) => c.id === id && c.asset === e.dataset.asset)) this.drop(id, e); for (const [id, a] of this.voices) if (!this.lines.some((q) => q.id === id && q.v.asset === a.dataset.asset)) { a.pause(); this.voices.delete(id); } void this.syncMusic(); this.sync(); this.draw(); }
   private async url(a: string) { let u = this.urls.get(a); if (!u) { u = URL.createObjectURL(await getAsset(a)); this.urls.set(a, u); } return u; }
   private drop(id: string, e: HTMLVideoElement) { e.pause(); e.removeAttribute('src'); e.load(); this.els.delete(id); }
   private ensure(s: Slot) { const c = s.clip; if (c.kind === 'image') { if (!this.imgs.has(c.asset)) void clipImage(c.asset).then((i) => { this.imgs.set(c.asset, i); this.draw(); }); return; } if (this.els.has(c.id)) return;
@@ -77,14 +96,16 @@ export class Player {
     for (const s of act) { this.ensure(s); const e = this.els.get(s.clip.id); if (!e || !e.src) continue; const st = srcTime(s, this.t); e.playbackRate = clamp(s.clip.speed, 0.25, 4); e.volume = clamp(gainAt(this.slots, s, this.t), 0, 1);
       if (this.playing) { if (Math.abs(e.currentTime - st) > 0.3 && !e.seeking) e.currentTime = st; if (e.paused) void e.play().catch(() => {}); } else { if (!e.paused) e.pause(); if (Math.abs(e.currentTime - st) > 0.015) e.currentTime = st; } }
     if (next && !act.includes(next)) { this.ensure(next); const e = this.els.get(next.clip.id); if (e?.src) { if (!e.paused) e.pause(); if (Math.abs(e.currentTime - next.clip.in) > 0.05 && !e.seeking) e.currentTime = next.clip.in; } }
-    const m = this.doc.music, a = this.music; if (m && a) { const mt = m.offset + this.t - m.start, on = this.playing && this.t >= m.start && mt < m.srcDur; a.volume = clamp(musicGain(m, this.t, this.total), 0, 1); if (on) { if (Math.abs(a.currentTime - mt) > 0.25) a.currentTime = mt; if (a.paused) void a.play().catch(() => {}); } else if (!a.paused) a.pause(); }
+    const m = this.doc.music, a = this.music; if (m && a) { const span = Math.max(0.1, m.srcDur - m.offset), mt = m.offset + (m.loop ? Math.max(0, this.t - m.start) % span : this.t - m.start), on = this.playing && this.t >= m.start && mt < m.srcDur; a.volume = clamp(musicGain(m, this.t, this.total, this.lines), 0, 1); if (on) { if (Math.abs(a.currentTime - mt) > 0.25) a.currentTime = mt; if (a.paused) void a.play().catch(() => {}); } else if (!a.paused) a.pause(); }
+    for (const l of this.lines) { const near = this.t > l.start - 3 && this.t < l.end; let v = this.voices.get(l.id); if (!near) { if (v) { v.pause(); this.voices.delete(l.id); } continue; } if (!v) { v = new Audio(); v.preload = 'auto'; v.dataset.asset = l.v.asset; this.voices.set(l.id, v); const e = v; void this.url(l.v.asset).then((u) => { if (!this.dead) e.src = u; }).catch(() => {}); continue; }
+      if (!v.src) continue; const at = this.t - l.start; v.volume = clamp(l.v.volume, 0, 1); if (this.playing && at >= 0) { if (Math.abs(v.currentTime - at) > 0.2 && !v.seeking) v.currentTime = at; if (v.paused && !v.ended) void v.play().catch(() => {}); } else if (!v.paused) v.pause(); }
   }
   draw = () => { if (this.dead) return; drawFrame(ctx(this.canvas), this.doc, this.slots, this.t, this.canvas.width, this.canvas.height, (s) => (s.clip.kind === 'image' ? this.imgs.get(s.clip.asset) || null : ((e) => (e && e.readyState >= 2 ? e : null))(this.els.get(s.clip.id))), this.hideLayers); };
   private tick = (now: number) => { if (!this.playing) return; const act = activeSlots(this.slots, this.t), waiting = act.some((s) => s.clip.kind === 'video' && (this.els.get(s.clip.id)?.readyState || 0) < 2); if (!waiting) this.t += Math.min(0.1, (now - this.last) / 1000); this.last = now; if (this.t >= this.total) { this.t = 0; this.pause(); return; } this.sync(); this.draw(); this.onTime(this.t, true); this.raf = requestAnimationFrame(this.tick); };
   play() { if (this.playing || !this.total) return; if (this.t >= this.total - 0.05) this.t = 0; this.playing = true; this.last = performance.now(); this.raf = requestAnimationFrame(this.tick); this.onTime(this.t, true); }
   pause() { this.playing = false; cancelAnimationFrame(this.raf); this.sync(); this.draw(); this.onTime(this.t, false); }
   seek(t: number) { this.t = clamp(t, 0, Math.max(0, this.total - 0.001)); this.sync(); this.draw(); this.onTime(this.t, this.playing); }
-  destroy() { this.dead = true; this.playing = false; cancelAnimationFrame(this.raf); for (const [id, e] of this.els) this.drop(id, e); this.music?.pause(); this.urls.forEach((u) => URL.revokeObjectURL(u)); }
+  destroy() { this.dead = true; this.playing = false; cancelAnimationFrame(this.raf); for (const [id, e] of this.els) this.drop(id, e); this.music?.pause(); this.voices.forEach((v) => v.pause()); this.urls.forEach((u) => URL.revokeObjectURL(u)); }
 }
 
 export async function filmstrip(c: Clip, n: number, h = 64): Promise<string> {
@@ -100,7 +121,7 @@ export async function exportVideo(d: VideoDoc, o: ExportOpts): Promise<ExportRes
   // Some phone encoders reject sizes that are not a multiple of 16; pickCodec falls back to one that is.
   const { codec, W, H } = await pickCodec(w0, h0, bitrate), io = opener(), open = io.open, mx = new Mixer(d, slots, total, open);
   const canvas = mk(W, H), x = ctx(canvas); x.imageSmoothingQuality = 'high'; const out = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new BufferTarget() }), vs = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 }); out.addVideoTrack(vs, { frameRate: o.fps });
-  const sound = slots.some((s) => s.clip.hasAudio && s.clip.volume > 0) || (d.music && d.music.volume > 0), ac = sound ? await getFirstEncodableAudioCodec(['aac', 'opus', 'mp3'], { numberOfChannels: 2, sampleRate: RATE }) : null; if (sound && !ac) throw new Error('This phone cannot encode sound for video export.'); const as = ac ? new AudioBufferSource({ codec: ac, bitrate: 192000 }) : null; if (as) out.addAudioTrack(as);
+  const sound = slots.some((s) => s.clip.hasAudio && s.clip.volume > 0) || spoken(slots, total).length > 0 || (d.music && d.music.volume > 0), ac = sound ? await getFirstEncodableAudioCodec(['aac', 'opus', 'mp3'], { numberOfChannels: 2, sampleRate: RATE }) : null; if (sound && !ac) throw new Error('This phone cannot encode sound for video export.'); const as = ac ? new AudioBufferSource({ codec: ac, bitrate: 192000 }) : null; if (as) out.addAudioTrack(as);
   const N = Math.max(1, Math.round(total * o.fps)), stop = () => { if (o.signal.aborted) throw new DOMException('Cancelled', 'AbortError'); }; const gens = new Map<string, AsyncGenerator<{ canvas: HTMLCanvasElement | OffscreenCanvas } | null, void, unknown>>(), cur = new Map<string, Img>();
   const frameT = (n: number) => Math.min(n / o.fps, total - 1e-4); const audioTo = async (from: number) => { if (as) await as.add(await mx.piece(from, Math.min(total, from + CHUNK))); };
   try {
@@ -140,7 +161,9 @@ class Mixer {
     const R = this.rate, f0 = Math.round(from * R), f1 = Math.max(f0 + 1, Math.round(to * R)), out = new AudioBuffer({ numberOfChannels: 2, length: f1 - f0, sampleRate: R }), ch: Pcm = [out.getChannelData(0), out.getChannelData(1)];
     const add = async (id: string, asset: string, a: number, b: number, s0: number, s1: number, speed: number, gain: (t: number) => number) => { const A = Math.max(f0, Math.round(a * R)), B = Math.min(f1, Math.round(b * R)); if (B <= A) return; const v = await this.voice(id, asset, s0, s1, speed); if (!v) return; const p = await v.pull(B - A); let g0 = gain(A / R); for (let i = 0; i < B - A; i += 480) { const m = Math.min(480, B - A - i), g1 = gain((A + i + m) / R); for (let c = 0; c < 2; c++) for (let k = 0; k < m; k++) ch[c][A - f0 + i + k] += p[c][i + k] * (g0 + (g1 - g0) * k / m); g0 = g1; } };
     for (const s of this.slots) if (s.clip.hasAudio && s.clip.volume > 0) await add(s.clip.id, s.clip.asset, s.start, s.end, s.clip.in, s.clip.out, s.clip.speed, (t) => gainAt(this.slots, s, t));
-    const m = this.d.music; if (m && m.volume > 0) await add('music', m.asset, m.start, Math.min(this.total, m.start + m.srcDur - m.offset), m.offset, m.srcDur, 1, (t) => musicGain(m, t, this.total));
+    const m = this.d.music, lines = spoken(this.slots, this.total);
+    for (const l of lines) await add(l.id, l.v.asset, l.start, l.end, 0, l.v.dur, 1, () => l.v.volume);
+    if (m && m.volume > 0) { const span = Math.max(0.1, m.srcDur - m.offset), end = musicEnd(m, this.total); for (let k = 0, a = m.start; a < end; k++, a += span) if (a < to && a + span > from) await add('music' + k, m.asset, a, Math.min(end, a + span), m.offset, m.srcDur, 1, (t) => musicGain(m, t, this.total, lines)); }
     // Loud passages are eased down instead of cracking.
     for (const c of ch) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]); if (v > 0.9) c[i] = Math.sign(c[i]) * (0.9 + 0.1 * Math.tanh((v - 0.9) * 10)); } return out;
   }

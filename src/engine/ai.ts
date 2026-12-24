@@ -47,8 +47,8 @@ async function post(url: string, body: unknown, key: string, signal: AbortSignal
     if ((r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
 }
-export function findMedia(n: unknown, type: 'image' | 'video'): { data?: string; uri?: string; mime: string } | null {
-  const steps = (n as { steps?: { type: string; content?: Record<string, string>[] }[] })?.steps || []; for (const s of [...steps].reverse()) if (s.type === 'model_output') for (const c of [...(s.content || [])].reverse()) if (c.type === type && (c.data || c.uri)) return { data: c.data, uri: c.uri, mime: c.mime_type || (type === 'image' ? 'image/png' : 'video/mp4') }; return null;
+export function findMedia(n: unknown, type: 'image' | 'video' | 'audio'): { data?: string; uri?: string; mime: string } | null {
+  const steps = (n as { steps?: { type: string; content?: Record<string, string>[] }[] })?.steps || []; for (const s of [...steps].reverse()) if (s.type === 'model_output') for (const c of [...(s.content || [])].reverse()) if (c.type === type && (c.data || c.uri)) return { data: c.data, uri: c.uri, mime: c.mime_type || (type === 'image' ? 'image/png' : type === 'audio' ? 'audio/wav' : 'video/mp4') }; return null;
 }
 const refusal = (j: unknown) => { const t = ((j as { steps?: { type: string; content?: { text?: string }[] }[] })?.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join(' ').trim(); return t ? `The AI declined: ${t.slice(0, 220)}` : 'The AI returned nothing. Its safety filter may have blocked this request; try different wording.'; };
 const b64Blob = (s: string, type: string) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type }); };
@@ -79,4 +79,22 @@ export function findWords(j: unknown): Word[] {
 export const transcribe = async (key: string, wavB64: string, signal: AbortSignal) => findWords(await post(`${API}/interactions`, { model: 'gemini-transcribe-1', input: [{ type: 'audio', data: wavB64, mime_type: 'audio/wav' }], generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim', timestamp_granularities: ['word'] } } } }, key, signal));
 /** Free request that only asks whether this key may use a model. */
 export async function checkKey(key: string, model: string) { let r: Response; try { r = await fetch(`${API}/models/${model}`, { headers: { 'x-goog-api-key': key } }); } catch { throw new AiError('Could not reach the AI service. Check your internet connection.'); } if (r.ok) return; const j = await r.json().catch(() => null); throw new AiError(friendly(r.status, (Array.isArray(j) ? j[0] : j)?.error?.message || ''), r.status); }
+// Creator. Prices from Google's list, checked 2026-12-24. Voice and script use the rates that start on 1 January 2027, the higher ones.
+export const SCRIPT_MODEL = 'gemini-3.8-flash', VOICE_MODEL = 'gemini-3.8-flash-tts', MUSIC_MODEL = 'lyria-4', SCRIPT_PRICE = 0.015, VOICE_PRICE_PER_SEC = 0.00045, MUSIC_PRICE = 0.1;
+export const findText = (j: unknown) => ((j as { steps?: { type: string; content?: { type?: string; text?: string }[] }[] })?.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join('').trim();
+/** Asks for an answer in a fixed shape. The answer is still checked by the caller. */
+export async function askJson(key: string, prompt: string, schema: unknown, signal: AbortSignal): Promise<unknown> {
+  const j = await post(`${API}/interactions`, { model: SCRIPT_MODEL, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema } }, key, signal), t = findText(j), a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new AiError(refusal(j)); try { return JSON.parse(t.slice(a, b + 1)); } catch { throw new AiError('The AI’s script was cut off. Try again, or choose a shorter video.'); }
+}
+/** Reads text aloud exactly as written. */
+export async function speak(key: string, text: string, voice: string, signal: AbortSignal): Promise<Blob> {
+  const j = await post(`${API}/interactions`, { model: VOICE_MODEL, input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: 'natural, engaging narrator of a short video' }] }] }], response_format: { type: 'audio', mime_type: 'audio/wav' }, generation_config: { speech_config: [{ voice }] } }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, 'audio/wav');
+}
+export async function compose(key: string, mood: string, seconds: number, signal: AbortSignal): Promise<Blob> {
+  const j = await post(`${API}/interactions`, { model: MUSIC_MODEL, input: `Create a ${Math.max(45, Math.round(seconds))}-second background track for a short narrated video. Mood: ${mood}. Instrumental only, no vocals, no speech. Steady level throughout, with room for a narrator's voice.` }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, a.mime === 'audio/wav' && !a.data.startsWith('UklGR') ? 'audio/mpeg' : a.mime);
+}
+export async function drawPicture(o: { key: string; model: string; quality: Quality; prompt: string; aspect: string; ref?: Blob; signal: AbortSignal }): Promise<Blob> {
+  const input: unknown[] = [{ type: 'text', text: o.prompt }]; if (o.ref) input.push({ type: 'image', mime_type: 'image/jpeg', data: await toB64(await toBlob(await decode(o.ref, 1024), 'image/jpeg', 0.9)) }); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
+  const j = await post(`${API}/interactions`, { model: o.model, input, response_format: f }, o.key, o.signal), im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return toBlob(await decode(b64Blob(im.data, im.mime)), 'image/jpeg', 0.95);
+}
 export { maskBounds };

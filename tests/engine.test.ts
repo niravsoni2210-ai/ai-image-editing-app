@@ -3,10 +3,11 @@ vi.mock('../src/db', () => ({ getAsset: async () => new Blob() }));
 import { curveLut, FILTERS, filterAdjust, hexRgb, isNeutral, neutral } from '../src/engine/params';
 import { cropToRatio, frameSize, newGeo, outSize } from '../src/engine/photo';
 import { findMedia, friendly, planCrop } from '../src/engine/ai';
-import { quietCut, toLines } from '../src/engine/captions';
+import { alignWords, quietCut, toLines } from '../src/engine/captions';
 import { putKey, valueAt } from '../src/engine/keys';
 import { holes, samePart, areasFromCommand, needsRoom } from '../src/engine/mask';
-import { activeSlots, Clip, clipDur, gainAt, layout, musicGain, newVideoDoc, outputSize, splitAt, srcTime, VideoDoc } from '../src/engine/video';
+import { cost, Draft, needs, newBrief, picFor, readScript, ready, setLen, swapScene, voiceFor } from '../src/engine/story';
+import { activeSlots, Clip, copyClip, docAssets, duckAt, reflow, spoken, clipDur, gainAt, layout, musicGain, newVideoDoc, outputSize, splitAt, srcTime, VideoDoc } from '../src/engine/video';
 
 const clip = (id: string, len: number, q: Partial<Clip> = {}): Clip => ({ id, asset: id, kind: 'video', name: id, srcDur: len, vw: 1920, vh: 1080, hasAudio: true, in: 0, out: len, speed: 1, volume: 1, fit: 'contain', zoom: 1, px: 0, py: 0, motion: 'none', adjust: neutral(), filter: { id: '', amount: 100 }, trans: { kind: 'none', dur: 0.5 }, ...q } as Clip);
 const doc = (...clips: Clip[]): VideoDoc => ({ ...newVideoDoc(), clips });
@@ -60,4 +61,19 @@ describe('timeline', () => {
   it('sound crossfades', () => { const L = layout(doc(clip('a', 4, { trans: { kind: 'dissolve', dur: 1 } }), clip('b', 3))); expect(gainAt(L.slots, L.slots[0], 3.5) + gainAt(L.slots, L.slots[1], 3.5)).toBeCloseTo(1); expect(gainAt(L.slots, L.slots[0], 1)).toBe(1); });
   it('music waits and fades', () => { const m = { asset: 'm', name: 'm', srcDur: 60, offset: 0, start: 2, volume: 0.6, fade: true }; expect(musicGain(m, 1, 10)).toBe(0); expect(musicGain(m, 5, 10)).toBeCloseTo(0.6); expect(musicGain(m, 9.99, 10)).toBeLessThan(0.05); });
   it.each(['9:16', '16:9', '1:1', '4:5'] as const)('%s export sizes are even', (a) => { for (const s of [720, 1080, 2160]) for (const v of outputSize(a, s)) expect(v % 2).toBe(0); expect(outputSize('9:16', 1080)).toEqual([1080, 1920]); });
+});
+
+describe('videos from an idea', () => {
+  const voice = (asset: string, dur: number) => ({ asset, dur, delay: 0.2, volume: 1 }), still = (id: string, len: number, v?: number) => clip(id, len, { kind: 'image', hasAudio: false, srcDur: 60, trans: { kind: 'dissolve', dur: 0.4 }, ...(v ? { voice: voice('v' + id, v) } : {}), scene: { say: 'x', show: 'y', footage: false } });
+  const cap = (of: string, start: number, end: number) => ({ id: 'c' + of + start, cap: true, of, start, end, text: of }) as never;
+  it('only pays for footage the chosen style allows', () => { const raw = { title: 'T', scenes: Array.from({ length: 5 }, () => ({ say: 'a b', show: 'c', footage: true })) }; const n = (style: 'pictures' | 'mixed' | 'footage') => readScript(raw, { ...newBrief(), style }).scenes.filter((s) => s.footage).length; expect([n('pictures'), n('mixed'), n('footage')]).toEqual([0, 2, 5]); });
+  it('rejects an unusable script and drops broken scenes', () => { expect(() => readScript({ scenes: [{ say: 3 }] }, newBrief())).toThrow(); expect(() => readScript(null, newBrief())).toThrow(); expect(readScript({ scenes: [{ say: 'a', show: 'b' }, { say: 'a' }] }, newBrief()).scenes.length).toBe(1); });
+  const draft = (): Draft => readScript({ scenes: [{ say: 'one two three', show: 'a' }, { say: 'four five six', show: 'b' }] }, { ...newBrief(), music: false });
+  it('charges only for what is missing or changed', () => { const d = draft(), full = cost(d, 1); expect(full).toBeGreaterThan(2); expect(full).toBeLessThan(2.01); const done = { ...d, scenes: d.scenes.map((s) => ({ ...s, voice: { asset: 'v', dur: 1, lines: [], for: voiceFor(s, d.brief.voice) }, pic: { asset: 'p', for: picFor(s, d.brief.look, d.brief.aspect, d.subject) } })) }; expect(ready(done)).toBe(true); expect(cost(done, 1)).toBe(0); done.scenes[1].say = 'new words'; expect(needs(done, done.scenes[1])).toEqual({ voice: true, pic: false, film: false }); expect(cost(done, 1)).toBeLessThan(0.01); });
+  it('music drops while someone speaks and comes back', () => { const d = doc(still('a', 3, 2), still('b', 6, 1)), { slots, total } = layout(d), l = spoken(slots, total); expect(duckAt(l, 1)).toBeCloseTo(0.3); expect(duckAt(l, 2.5)).toBeCloseTo(0.3); expect(duckAt(l, 7)).toBe(1); });
+  it('captions follow their scene when it is moved, copied or deleted', () => { const d = { ...doc(still('a', 3, 2), still('b', 5, 2)), layers: [cap('a', 0.2, 1), cap('b', 2.8, 4)] }; const m = reflow(d, { ...d, clips: [d.clips[1], d.clips[0]] }); expect(m.layers.map((l) => +l.start!.toFixed(3))).toEqual([4.8, 0.2]); expect(reflow(d, { ...d, clips: [d.clips[1]] }).layers.map((l) => l.of)).toEqual(['b']); const c = reflow(d, copyClip(d, 'a')); expect(c.clips.length).toBe(3); expect(c.layers.map((l) => +l.start!.toFixed(3)).sort()).toEqual([0.2, 2.8, 5.4]); });
+  it('a remade longer scene pushes everything after it along', () => { const d = { ...doc(still('a', 3, 2), still('b', 5, 2)), layers: [cap('a', 0.2, 1), cap('b', 2.8, 4), { id: 't', start: 4, end: 5, text: 'title' } as never] }; const s = reflow(d, swapScene(d, 'a', { scene: { say: 'n', show: 'y', footage: false }, voice: { asset: 'n', dur: 4, lines: [{ text: 'n', start: 0, end: 2 }], for: '' } })); expect(layout(s).slots[1].start).toBeCloseTo(4.55); expect(s.layers.find((l) => l.of === 'b')!.start).toBeCloseTo(4.75); expect(s.layers.find((l) => l.id === 't')!.start).toBeCloseTo(5.95); expect(s.layers.filter((l) => l.of === 'a').map((l) => l.text)).toEqual(['n']); });
+  it('voices and pictures are kept with the project', () => expect(docAssets({ ...doc(still('a', 3, 2)), story: { look: 'photo', voice: 'x', lang: 'en', subject: '', ref: 'r' } }).sort()).toEqual(['a', 'r', 'va']));
+  it('short footage is slowed, never frozen', () => { const c = setLen(clip('f', 4), 5); expect(clipDur(c)).toBeCloseTo(5); expect(c.speed).toBeCloseTo(0.8); });
+  it('captions use the script, not what was misheard', () => { const w = alignWords('नमस्ते <short pause> दोस्तों there', [{ text: 'namaste', start: 0.1, end: 0.6 }, { text: 'doston', start: 1, end: 1.5 }, { text: 'hair', start: 1.6, end: 2 }], 2.2); expect(w.map((q) => q.text)).toEqual(['नमस्ते', 'दोस्तों', 'there']); expect(w[0].start).toBeCloseTo(0.1); expect(w[2].end).toBeCloseTo(2); for (let i = 1; i < 3; i++) expect(w[i].start).toBeGreaterThanOrEqual(w[i - 1].start); expect(alignWords('a b', [], 2)[1].end).toBeCloseTo(2); });
 });

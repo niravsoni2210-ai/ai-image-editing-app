@@ -1,6 +1,6 @@
 import { ButtonHTMLAttributes, ReactNode, useEffect, useRef, useState } from 'react'; import { create } from 'zustand';
 type Toast = { msg: string; bad?: boolean; action?: { label: string; run: () => void } };
-export type Route = { p: 'home' } | { p: 'settings' } | { p: 'photo' | 'video'; id: string };
+export type Route = { p: 'home' } | { p: 'settings' } | { p: 'photo' | 'video'; id: string } | { p: 'story'; id?: string };
 export const useApp = create<{ route: Route; toast: Toast | null; go: (r: Route) => void }>((set) => ({ route: { p: 'home' }, toast: null, go: (route) => set({ route }) }));
 let tt = 0; export const toast = (msg: string, o: Omit<Toast, 'msg'> = {}) => { clearTimeout(tt); useApp.setState({ toast: { msg, ...o } }); tt = window.setTimeout(() => useApp.setState({ toast: null }), o.bad ? 7000 : 3500); };
 const logs: string[] = []; export const log = (e: unknown) => { const m = e instanceof Error ? `${e.name}: ${e.message}\n${(e.stack || '').split('\n').slice(1, 4).join('\n')}` : String(e); logs.push(`${new Date().toISOString()} ${m}`); if (logs.length > 60) logs.shift(); console.warn(m); }; export const getLogs = () => logs.join('\n');

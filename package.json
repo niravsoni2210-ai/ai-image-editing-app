@@ -1,6 +1,6 @@
 {
   "name": "edit-studio",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "sync": "npm run build && cap sync android",
-    "e2e": "vite build && node tests/photo.cjs && node tests/video.cjs && node tests/extra.cjs && node tests/touch.cjs && node tests/objects.cjs && node tests/motion.cjs"
+    "e2e": "vite build && node tests/photo.cjs && node tests/video.cjs && node tests/extra.cjs && node tests/touch.cjs && node tests/objects.cjs && node tests/motion.cjs && node tests/story.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

@@ -1,6 +1,6 @@
 import { DBSchema, openDB } from 'idb';
-import type { PhotoDoc } from './engine/photo'; import type { VideoDoc } from './engine/video';
-export interface Project { id: string; kind: 'photo' | 'video'; name: string; created: number; updated: number; thumb?: Blob; photo?: PhotoDoc; video?: VideoDoc; assets: string[] }
+import type { PhotoDoc } from './engine/photo'; import type { VideoDoc } from './engine/video'; import type { Draft } from './engine/story';
+export interface Project { id: string; kind: 'photo' | 'video' | 'story'; name: string; created: number; updated: number; thumb?: Blob; photo?: PhotoDoc; video?: VideoDoc; draft?: Draft; assets: string[] }
 interface S extends DBSchema { projects: { key: string; value: Project; indexes: { updated: number } }; assets: { key: string; value: { id: string; blob: Blob; name: string; at: number } } }
 const db = openDB<S>('edit-studio', 1, { upgrade(d) { d.createObjectStore('projects', { keyPath: 'id' }).createIndex('updated', 'updated'); d.createObjectStore('assets', { keyPath: 'id' }); } });
 export const putAsset = async (blob: Blob, name = '') => { const id = crypto.randomUUID(); try { await (await db).put('assets', { id, blob, name, at: Date.now() }); } catch (e) { if ((e as Error).name === 'QuotaExceededError') throw new Error('The phone is out of storage space. Free some space and try again.'); throw e; } return id; };

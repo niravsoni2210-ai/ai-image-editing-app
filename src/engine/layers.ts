@@ -6,7 +6,7 @@ export type Shape = 'rect' | 'ring' | 'arrow' | 'line' | 'heart' | 'star' | 'bub
 export interface Layer {
   id: string; kind: 'text' | 'emoji' | 'shape'; text: string; shape?: Shape; font: FontId; color: string; box: 'none' | 'solid' | 'outline'; boxColor: string; shadow: boolean; align: 'left' | 'center' | 'right';
   x: number; y: number; size: number; rot: number; opacity: number; // centre 0..1, size relative to the short edge
-  start?: number; end?: number; anim?: 'none' | 'fade' | 'rise' | 'pop'; keys?: Key<Place>[]; cap?: boolean; // video only; key times count from the start of the layer
+  start?: number; end?: number; anim?: 'none' | 'fade' | 'rise' | 'pop'; keys?: Key<Place>[]; cap?: boolean; of?: string; // video only; of = the clip this caption belongs to; key times count from the start of the layer
 }
 /** The layer as it stands at a moment, with its keyframes applied. */
 export const layerAt = (l: Layer, t: number): Layer => (l.keys?.length ? { ...l, ...valueAt(l.keys, t - (l.start || 0)) } : l);

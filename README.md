@@ -3,6 +3,7 @@
 AI photo and video editor for Android. React + TypeScript inside Capacitor, with a small Java plugin for gallery saving, sharing, the encrypted API key and files shared from other apps.
 
 - `src/engine/`: rendering, masks, healing, AI requests, video timeline and export
+- `src/engine/story.ts`: idea to video (script, voice, pictures, footage, music, assembly on the timeline)
 - `src/ui/`: screens
 - `android/app/src/main/java/com/twishiv/editstudio/`: native plugin
 - `tests/`: unit tests (`npm test`) and phone-size browser tests (`npm run e2e`, needs Playwright and ffmpeg)

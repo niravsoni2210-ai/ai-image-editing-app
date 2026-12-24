@@ -1,4 +1,4 @@
-import { toB64, uid } from './canvas'; import { Layer, newLayer } from './layers'; import { transcribe, Word } from './ai'; import { soundtrack, VideoDoc } from './video';
+import { toB64, uid } from './canvas'; import { Layer, newLayer } from './layers'; import { transcribe, Word } from './ai'; import { activeSlots, layout, soundtrack, VideoDoc } from './video';
 export const CAPTION_PRICE_PER_MIN = 0.0032; // Google price list, checked 2026-12-24
 const RATE = 16000, PART = 300;
 export function wav(s: Float32Array, rate: number) {
@@ -13,8 +13,15 @@ export function toLines(words: Word[], maxChars: number): { text: string; start:
   for (const w of words) { const l = cur[cur.length - 1]; if (l && (w.start - l.end > 0.6 || w.end - cur[0].start > 3.5 || cur.map((q) => q.text).join(' ').length + w.text.length + 1 > maxChars || /[.!?।…]$/.test(l.text))) flush(); cur.push(w); } flush();
   return out.map((c, i) => { const next = out[i + 1]?.start ?? Infinity; return { ...c, end: Math.max(c.start + 0.1, Math.min(next, Math.max(c.end + 0.25, c.start + 0.7))) }; });
 }
+/** Puts the known script on the timing of what was heard. The words always come from the script, so spelling is right even when the listener misheard. */
+export function alignWords(script: string, heard: Word[], dur: number): Word[] {
+  const ws = script.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean), total = ws.reduce((s, w) => s + w.length, 0); if (!total) return []; const h = heard.length ? heard : [{ text: 'x', start: 0, end: dur }], ht = h.reduce((s, w) => s + w.text.length, 0) || 1;
+  const at = (f: number, end: boolean) => { let c = 0; for (const w of h) { const n = c + w.text.length / ht; if (end ? f <= n + 1e-9 : f < n - 1e-9) return w.start + (w.end - w.start) * Math.max(0, Math.min(1, (f - c) / (n - c || 1))); c = n; } return h[h.length - 1].end; };
+  let c = 0; return ws.map((text) => { const a = at(c / total, false); c += text.length; return { text, start: a, end: Math.max(a, at(c / total, true)) }; });
+}
+export const capLayer = (text: string, start: number, end: number, wide: boolean, like?: Layer): Layer => ({ ...newLayer(uid(), 'text', text), size: wide ? 0.065 : 0.06, y: wide ? 0.86 : 0.78, box: 'solid', shadow: false, anim: 'none', ...(like ? { font: like.font, color: like.color, box: like.box, boxColor: like.boxColor, shadow: like.shadow, size: like.size, y: like.y } : {}), start, end, cap: true });
 export async function makeCaptions(d: VideoDoc, key: string, signal: AbortSignal, onStatus: (s: string) => void): Promise<Layer[]> {
   onStatus('Reading the sound…'); const s = await soundtrack({ ...d, music: null }, RATE, signal); let peak = 0; for (let i = 0; i < s.length; i += 8) peak = Math.max(peak, Math.abs(s[i])); if (peak < 0.003) throw new Error('No sound was found in these clips, so there is nothing to caption.');
   const words: Word[] = []; for (let a = 0; a < s.length;) { const b = quietCut(s, a, RATE); onStatus(s.length > PART * RATE ? `Listening, ${Math.round(a / s.length * 100)}%…` : 'Listening for speech…'); for (const w of await transcribe(key, await toB64(wav(s.subarray(a, b), RATE)), signal)) words.push({ ...w, start: w.start + a / RATE, end: w.end + a / RATE }); a = b; }
-  if (!words.length) throw new Error('No speech was recognised in these clips.'); const wide = d.aspect === '16:9'; return toLines(words, wide ? 38 : 24).map((c) => ({ ...newLayer(uid(), 'text', c.text), size: wide ? 0.065 : 0.06, y: wide ? 0.86 : 0.78, box: 'solid', shadow: false, anim: 'none', start: c.start, end: c.end, cap: true }));
+  if (!words.length) throw new Error('No speech was recognised in these clips.'); const wide = d.aspect === '16:9', slots = layout(d).slots; return toLines(words, wide ? 38 : 24).map((c) => ({ ...capLayer(c.text, c.start, c.end, wide), of: activeSlots(slots, c.start).at(-1)?.clip.id }));
 }
