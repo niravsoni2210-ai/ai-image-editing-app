@@ -87,11 +87,17 @@ export const transcribe = async (key: string, wavB64: string, signal: AbortSigna
 /** Free request that only asks whether this key may use a model. */
 export async function checkKey(key: string, model: string) { let r: Response; try { r = await fetch(`${API}/models/${model}`, { headers: { 'x-goog-api-key': key } }); } catch { throw new AiError('Could not reach the AI service. Check your internet connection.'); } if (r.ok) return; const j = await r.json().catch(() => null); throw new AiError(friendly(r.status, (Array.isArray(j) ? j[0] : j)?.error?.message || ''), r.status); }
 // Creator. Prices from Google's list, checked 2026-12-24. Voice and script use the rates that start on 1 January 2027, the higher ones.
-export const SCRIPT_MODEL = 'gemini-3.8-flash', VOICE_MODEL = 'gemini-3.8-flash-tts', MUSIC_MODEL = 'lyria-4', SCRIPT_PRICE = 0.015, VOICE_PRICE_PER_SEC = 0.00045, MUSIC_PRICE = 0.1;
+export const SCRIPT_MODEL = 'gemini-3.8-flash', VOICE_MODEL = 'gemini-3.8-flash-tts', MUSIC_MODEL = 'lyria-4', VOICE_PRICE_PER_SEC = 0.00045, MUSIC_PRICE = 0.1;
+// Text is billed per million tokens, and the model's thinking counts as output. The introductory rate is reported to end with 2026 and then double.
+export const textRate = (at = Date.now()): [number, number] => (at < Date.UTC(2027, 0, 1) ? [0.75, 3.75] : [1.5, 7.5]);
+export const SCRIPT_PRICE = 4000 / 1e6 * textRate()[1]; // what one request usually comes to; what it really came to is charged by askJson
+export const textCost = (j: unknown, at?: number) => { const u = (j as { usage?: Record<string, number> })?.usage; return u?.total_output_tokens === undefined ? SCRIPT_PRICE : ((u.total_input_tokens || 0) * textRate(at)[0] + (u.total_output_tokens + (u.total_thought_tokens || 0)) * textRate(at)[1]) / 1e6; };
+/** Set when the app starts, so this file does not depend on the settings. */
+export const meter = { charge: (_usd: number) => {} };
 export const findText = (j: unknown) => ((j as { steps?: { type: string; content?: { type?: string; text?: string }[] }[] })?.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join('').trim();
-/** Asks for an answer in a fixed shape. The answer is still checked by the caller. */
-export async function askJson(key: string, prompt: string, schema: unknown, signal: AbortSignal): Promise<unknown> {
-  const j = await post(`${API}/interactions`, { model: SCRIPT_MODEL, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema } }, key, signal), t = findText(j), a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new AiError(refusal(j)); try { return JSON.parse(t.slice(a, b + 1)); } catch { throw new AiError('The AI’s script was cut off. Try again, or choose a shorter video.'); }
+/** Asks for an answer in a fixed shape. The answer is still checked by the caller. Charges what it really cost, so callers only pay for failures. quick = little thinking, for jobs that are not creative. */
+export async function askJson(key: string, prompt: string, schema: unknown, signal: AbortSignal, quick = false): Promise<unknown> {
+  const j = await post(`${API}/interactions`, { model: SCRIPT_MODEL, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema }, ...(quick && { generation_config: { thinking_level: 'low' } }) }, key, signal), t = findText(j), a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new AiError(refusal(j)); try { const r = JSON.parse(t.slice(a, b + 1)); meter.charge(textCost(j)); return r; } catch { throw new AiError('The AI’s script was cut off. Try again, or choose a shorter video.'); }
 }
 /** Reads text aloud exactly as written. */
 export async function speak(key: string, text: string, voice: string, signal: AbortSignal, style = 'natural, engaging narrator of a short video'): Promise<Blob> {
