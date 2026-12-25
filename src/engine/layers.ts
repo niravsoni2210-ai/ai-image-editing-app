@@ -40,6 +40,16 @@ export function layerSize(l: Layer, W: number, H: number): [number, number] {
   const s = l.size * Math.min(W, H); if (l.kind === 'pic' || l.kind === 'clip') { const a = l.ar || 1; return a >= 1 ? [s, s / a] : [s * a, s]; } if (l.kind === 'shape') return [s, l.shape === 'line' ? Math.max(s * 0.16, 12) : l.shape === 'bubble' ? s * 0.8 : s]; if (l.kind === 'emoji') return [s * 1.2, s * 1.15];
   setFont(m2(), l, s); const lines = l.text.split('\n'), w = Math.max(...lines.map((t) => m2().measureText(t || ' ').width)); return [w + s * 0.6, lines.length * s * 1.2 + s * 0.3 + Math.abs(l.curve || 0) / 100 * w * 0.35];
 }
+/** The best height for something new: clear of what is on screen at that time, and away from busy parts of the picture such as words that are filmed or burned in. Earlier heights win when little is in it. */
+export function clearSpot(l: Layer, others: Layer[], W: number, H: number, ys: number[], busy?: (top: number, bottom: number) => number): number {
+  const box = (q: Layer, y = q.y) => { const [w, h] = layerSize(q, W, H); return [q.x - w / W / 2, y - h / H / 2, q.x + w / W / 2, y + h / H / 2]; }, near = others.filter((q) => q.id !== l.id && (q.opacity ?? 1) > 0.05 && (q.start === undefined || l.start === undefined || (q.start < l.end! && q.end! > l.start))).map((q) => box(q));
+  const [, , , b0] = box(l, 0), rough = ys.map((y) => busy?.(y - b0, y + b0) || 0), calm = Math.min(...rough); let best = ys[0], low = Infinity; ys.forEach((y, i) => { const [a, t, c, b] = box(l, y), over = near.reduce((s, q) => s + Math.max(0, Math.min(c, q[2]) - Math.max(a, q[0])) * Math.max(0, Math.min(b, q[3]) - Math.max(t, q[1])), 0) / ((c - a) * (b - t)), v = over * 20 + (over > 0 ? 1 : 0) + Math.max(0, rough[i] - calm) * 12 + i * 0.12; if (v < low) { low = v; best = y; } }); return best;
+}
+/** How much is going on in a band of a picture, from 0. A face or a plain wall is low, lettering is high. */
+export function busyBands(c: HTMLCanvasElement): (top: number, bottom: number) => number {
+  const w = 96, h = Math.max(24, Math.round(w * c.height / c.width)), k = mk(w, h), x = ctx(k); x.drawImage(c, 0, 0, w, h); const p = x.getImageData(0, 0, w, h).data, g = (i: number) => p[i * 4] * 0.3 + p[i * 4 + 1] * 0.6 + p[i * 4 + 2] * 0.1, row = Array.from({ length: h }, (_, y) => { let s = 0; for (let q = Math.round(w * 0.2); q < w * 0.8; q++) s += Math.abs(g(y * w + q + 1) - g(y * w + q)); return s / (w * 0.6) / 255; });
+  return (a, b) => { const r = row.slice(Math.max(0, Math.floor(a * h)), Math.max(1, Math.ceil(b * h))); return r.length ? r.reduce((s, v) => s + v, 0) / r.length : 0; };
+}
 function path(x: CanvasRenderingContext2D, k: Shape, s: number) {
   const r = s / 2; x.beginPath();
   if (k === 'heart') { x.moveTo(0, r * 0.85); x.bezierCurveTo(-r * 1.5, -r * 0.1, -r * 0.75, -r * 1.15, 0, -r * 0.4); x.bezierCurveTo(r * 0.75, -r * 1.15, r * 1.5, -r * 0.1, 0, r * 0.85); }

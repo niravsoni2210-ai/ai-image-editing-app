@@ -116,10 +116,17 @@ export const musicGain = (m: Music, t: number, total: number, lines: { start: nu
 
 /** One stretch of sound on the timeline. `at` gives the place in the file, in seconds after s0, for a moment after the start. own = heard through the clip's own video player in the preview. */
 interface Track { id: string; asset: string; start: number; end: number; s0: number; s1: number; at: number | ((dt: number) => number); rate: (t: number) => number; gain: (t: number) => number; own?: boolean }
+const JOIN = 0.015;
+/** Where two clips meet with a hard cut, their sound overlaps for a blink, one fading out as the other fades in, so a cut in the middle of speech has no click or jump. A clip that only carries on where the last one stopped is left as it was. */
+export function softJoin(slots: Slot[], s: Slot): { before: number; after: number; gain: (t: number) => number } {
+  const c = s.clip, sp = c.speed, [lo, hi] = reach(c), hard = (a?: Slot, b?: Slot) => !!a && !!b && !a.over && !(a.clip.asset === b.clip.asset && a.clip.snd?.asset === b.clip.snd?.asset && Math.abs(a.clip.out - b.clip.in) < 2e-3 && a.clip.speed === b.clip.speed && a.clip.volume === b.clip.volume && !a.clip.ramp && !b.clip.ramp);
+  const i = hard(slots[s.i - 1], s) && !c.fadeIn, o = hard(s, slots[s.i + 1]) && !c.fadeOut, before = i && !c.ramp && c.in - JOIN * sp >= lo ? JOIN : 0, after = o && !c.ramp && c.out + JOIN * sp <= hi ? JOIN : 0, a = s.start - before, b = s.end + after;
+  return { before, after, gain: (t) => Math.sqrt((i ? clamp((t - a) / (before + JOIN), 0, 1) : 1) * (o ? clamp((b - t) / (after + JOIN), 0, 1) : 1)) };
+}
 /** Every sound in the project except the music, which can repeat. The preview and the export both play this list. */
 export function tracks(d: VideoDoc, slots: Slot[], total: number): Track[] {
   const over = d.layers.filter((l) => l.kind === 'clip' && l.hasAudio && (l.volume ?? 1) > 0 && l.start! < total);
-  return [...slots.filter((s) => s.clip.hasAudio && s.clip.volume > 0).map((s): Track => { const c = s.clip; const [asset, s0, s1] = ownSound(c); return { id: c.id, asset, start: s.start, end: s.end, s0, s1, at: c.ramp ? (dt) => srcOf(c, dt) - c.in : c.speed, rate: (t) => rateAt(c, srcTime(s, t)), gain: (t) => gainAt(slots, s, t), own: !c.snd }; }),
+  return [...slots.filter((s) => s.clip.hasAudio && s.clip.volume > 0).map((s): Track => { const c = s.clip, j = softJoin(slots, s); const [asset, s0, s1] = ownSound(c); return { id: c.id, asset, start: s.start - j.before, end: s.end + j.after, s0: s0 - j.before * c.speed, s1: s1 + j.after * c.speed, at: c.ramp ? (dt) => srcOf(c, dt) - c.in : c.speed, rate: (t) => rateAt(c, srcTime(s, t)), gain: (t) => gainAt(slots, s, t) * j.gain(t), own: !c.snd }; }),
     ...spoken(slots, total).map((l): Track => ({ id: l.id, asset: l.v.asset, start: l.start, end: l.end, s0: 0, s1: l.v.dur, at: 1, rate: () => 1, gain: () => l.v.volume })),
     ...(d.sounds || []).filter((s) => s.volume > 0 && s.start < total).map((s): Track => { const v = s.speed || 1, end = s.start + soundDur(s); return { id: 'S' + s.id, asset: s.asset, start: s.start, end: Math.min(total, end), s0: s.in, s1: s.out, at: v, rate: () => v, gain: (t) => s.volume * fades(t, s.start, end, s.fadeIn, s.fadeOut) }; }),
     ...over.map((l): Track => { const v = l.speed || 1; return { id: 'L' + l.id, asset: l.asset!, start: l.start!, end: Math.min(total, l.end!), s0: l.in || 0, s1: Math.min(l.srcDur || 0, (l.in || 0) + (l.end! - l.start!) * v), at: v, rate: () => v, gain: () => l.volume ?? 1, own: true }; })];

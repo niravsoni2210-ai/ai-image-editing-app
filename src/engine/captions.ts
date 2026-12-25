@@ -1,4 +1,4 @@
-import { toB64, uid } from './canvas'; import { Layer, newLayer } from './layers'; import { askJson, SCRIPT_PRICE, transcribe, Word } from './ai'; import { activeSlots, layout, soundtrack, VideoDoc } from './video';
+import { Known, sameVoices } from './voices'; import { toB64, uid } from './canvas'; import { Layer, newLayer } from './layers'; import { askJson, SCRIPT_PRICE, transcribe, Word } from './ai'; import { activeSlots, layout, soundtrack, VideoDoc } from './video';
 export const CAPTION_PRICE_PER_MIN = 0.0032; // Google price list, checked 2026-12-24
 const RATE = 16000, PART = 300;
 export function wav(s: Float32Array, rate: number) {
@@ -43,7 +43,7 @@ export const capLayer = (text: string, start: number, end: number, wide: boolean
 export const capStyle = ({ font, color, box, boxColor, shadow, size, x, y, line, glow, color2, hi, anim }: Layer): Partial<Layer> => ({ font, color, box, boxColor, shadow, size, x, y, line, glow, color2, hi, anim });
 export async function makeCaptions(d: VideoDoc, key: string, signal: AbortSignal, onStatus: (s: string) => void): Promise<Layer[]> {
   onStatus('Reading the sound…'); const s = await soundtrack({ ...d, music: null, sounds: d.sounds?.filter((q) => q.kind === 'voice') }, RATE, signal); let peak = 0; for (let i = 0; i < s.length; i += 8) peak = Math.max(peak, Math.abs(s[i])); if (peak < 0.003) throw new Error('No sound was found in these clips, so there is nothing to caption.');
-  const words: Word[] = []; for (let a = 0; a < s.length;) { const b = quietCut(s, a, RATE); onStatus(s.length > PART * RATE ? `Listening, ${Math.round(a / s.length * 100)}%…` : 'Listening for speech…'); for (const w of await transcribe(key, await toB64(wav(s.subarray(a, b), RATE)), signal)) words.push({ ...w, start: w.start + a / RATE, end: w.end + a / RATE }); a = b; }
+  const words: Word[] = [], known: Known[] = []; for (let a = 0; a < s.length;) { const b = quietCut(s, a, RATE); onStatus(s.length > PART * RATE ? `Listening, ${Math.round(a / s.length * 100)}%…` : 'Listening for speech…'); const part = s.subarray(a, b), got = await transcribe(key, await toB64(wav(part, RATE)), signal); for (const w of part.length < s.length ? sameVoices(got, part, RATE, known) : got) words.push({ ...w, start: w.start + a / RATE, end: w.end + a / RATE }); a = b; }
   if (!words.length) throw new Error('No speech was recognised in these clips.'); const wide = d.aspect === '16:9', slots = layout(d).slots; return toLines(words, wide ? 38 : 24).map((c) => ({ ...capLayer(c.text, c.start, c.end, wide, undefined, c.words), who: c.who, of: activeSlots(slots, c.start).at(-1)?.clip.id }));
 }
 
