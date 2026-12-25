@@ -1,0 +1,7 @@
+import { useState } from 'react'; import { ArrowLeft, Images } from 'lucide-react'; import { Template, TEMPLATES } from '../engine/templates'; import { Sheet } from './common';
+/** Choose a ready video, fill in its words, then its photos. */
+export function Templates({ onClose, onUse }: { onClose: () => void; onUse: (t: Template, words: string[]) => void }) {
+  const [t, setT] = useState<Template | null>(null), [w, setW] = useState<string[]>([]);
+  return <Sheet title={t ? t.name : 'Video templates'} onClose={onClose}>{!t ? <><p className="note">Words, music, cuts and colours are ready. You add your photos or clips.</p><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{TEMPLATES.map((q) => <button key={q.id} className="opt" onClick={() => { setT(q); setW(q.lines.map((l) => l.text)); }}><b>{q.name}</b><small>{q.note}</small></button>)}</div></>
+    : <>{t.lines.map((l, i) => <label className="field" key={l.label}>{l.label}<input className="inp" maxLength={60} value={w[i]} onChange={(e) => setW(w.map((v, k) => (k === i ? e.target.value : v)))} /></label>)}<button className="btn hot" onClick={() => onUse(t, w)}><Images size={18} />Choose photos or clips</button><button className="btn" onClick={() => setT(null)}><ArrowLeft size={18} />Other templates</button><p className="note">Works best with {t.note}. Leave a line empty to skip it. Everything can be changed afterwards.</p></>}</Sheet>;
+}

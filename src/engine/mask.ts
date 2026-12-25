@@ -11,7 +11,7 @@ export type KnownId = (typeof AREAS)[number]['id'];
 /** An object the user tapped, named by the tapped point, so it can be found again after reopening or after another edit. */
 export type ObjId = `at:${string}`; export type AreaId = KnownId | ObjId; export const isObj = (id: string): id is ObjId => id.startsWith('at:');
 export interface Stroke { mode: 'add' | 'erase'; size: number; pts: number[] } // size relative to long edge, points 0..1
-export interface Area { ids: AreaId[]; strokes: Stroke[]; expand: number; feather: number; not?: ObjId[]; keepFace?: boolean } // not = objects to leave out; keepFace = extra room never spreads onto the face
+export interface Area { ids: AreaId[]; strokes: Stroke[]; expand: number; feather: number; not?: ObjId[]; keepFace?: boolean; polys?: number[][][] } // not = objects to leave out; keepFace = extra room never spreads onto the face; polys = drawn outlines, each a ring and the holes in it
 export const emptyArea = (ids: AreaId[] = []): Area => ({ ids, strokes: [], expand: 0, feather: 4 });
 export interface Seg { w: number; h: number; masks: Float32Array[]; guide: HTMLCanvasElement; objs?: Record<string, { w: number; h: number; m: Float32Array }> }
 
@@ -29,10 +29,10 @@ export const needsRoom = (t: string) => /\b(long|longer|volume|bigger|fuller|afr
 /** The face stays untouched unless the edit is about the face, or about hair that falls over it. */
 export const keepsFace = (ids: AreaId[], t: string) => !ids.some((i) => i === 'face' || i === 'skin' || i === 'person') && !/\b(bangs|fringe|face|beard|mou?stache|glasses|sunglasses|mask|make-?up)\b/i.test(t);
 
-const files = async () => (await import('@mediapipe/tasks-vision')).FilesetResolver.forVisionTasks(new URL('./wasm', location.href).href.replace(/\/$/, ''));
+export const visionFiles = async () => (await import('@mediapipe/tasks-vision')).FilesetResolver.forVisionTasks(new URL('./wasm', location.href).href.replace(/\/$/, ''));
 let segP: Promise<ImageSegmenter> | null = null;
 const getSegmenter = () => (segP ??= (async () => {
-  const { ImageSegmenter } = await import('@mediapipe/tasks-vision'), f = await files();
+  const { ImageSegmenter } = await import('@mediapipe/tasks-vision'), f = await visionFiles();
   return ImageSegmenter.createFromOptions(f, { baseOptions: { modelAssetPath: './models/selfie_multiclass_256x256.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true });
 })().catch((e) => { segP = null; throw e; }));
 export async function segment(img: HTMLCanvasElement): Promise<Seg> {
@@ -42,7 +42,7 @@ export async function segment(img: HTMLCanvasElement): Promise<Seg> {
 }
 
 let objP: Promise<InteractiveSegmenterLegacy> | null = null;
-const getPicker = () => (objP ??= (async () => { const { InteractiveSegmenterLegacy } = await import('@mediapipe/tasks-vision'), f = await files();
+const getPicker = () => (objP ??= (async () => { const { InteractiveSegmenterLegacy } = await import('@mediapipe/tasks-vision'), f = await visionFiles();
   return InteractiveSegmenterLegacy.createFromOptions(f, { baseOptions: { modelAssetPath: './models/magic_touch.tflite', delegate: 'CPU' }, outputCategoryMask: false, outputConfidenceMasks: true }); })().catch((e) => { objP = null; throw e; }));
 /** Keeps only the piece that was tapped, so reflections and look-alikes elsewhere are not picked up. */
 export function connected(m: Float32Array, w: number, h: number, x: number, y: number): Float32Array {
@@ -113,7 +113,7 @@ const blurred = (s: HTMLCanvasElement, px: number) => {
 
 /** White canvas whose alpha is the area, or null when the area is empty. */
 export function buildMask(area: Area, seg: Seg | null, W: number, H: number): HTMLCanvasElement | null {
-  const hasSeg = !!seg && area.ids.length > 0; if (!hasSeg && !area.strokes.some((s) => s.mode === 'add')) return null;
+  const hasSeg = !!seg && area.ids.length > 0; if (!hasSeg && !area.polys?.length && !area.strokes.some((s) => s.mode === 'add')) return null;
   const [w, h] = fit(W, H, 1024), long = Math.max(w, h); let m = mk(w, h);
   if (hasSeg) {
     ctx(m).drawImage(idsMask(seg!, area.ids, area.not).c, 0, 0, w, h);
@@ -124,6 +124,7 @@ export function buildMask(area: Area, seg: Seg | null, W: number, H: number): HT
       m = b; }
   }
   const x = ctx(m); x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineCap = x.lineJoin = 'round';
+  for (const rings of area.polys || []) { x.beginPath(); for (const p of rings) { for (let i = 0; i < p.length; i += 2) x.lineTo(p[i] * w, p[i + 1] * h); x.closePath(); if (rings.length > 1 && p !== rings.at(-1)) { const q = rings[rings.indexOf(p) + 1]; x.moveTo(q[0] * w, q[1] * h); } } x.fill('evenodd'); }
   for (const s of area.strokes) {
     x.globalCompositeOperation = s.mode === 'add' ? 'source-over' : 'destination-out'; x.lineWidth = s.size * long; x.beginPath(); x.moveTo(s.pts[0] * w, s.pts[1] * h);
     for (let i = 2; i < s.pts.length; i += 2) x.lineTo(s.pts[i] * w, s.pts[i + 1] * h); if (s.pts.length === 2) x.lineTo(s.pts[0] * w + 0.01, s.pts[1] * h); x.stroke();
