@@ -14,7 +14,7 @@ export interface Chroma { color: string; range: number; soft: number }
 export interface Layer {
   id: string; kind: 'text' | 'emoji' | 'shape' | 'pic' | 'clip'; text: string; shape?: Shape; font: FontId; color: string; box: 'none' | 'solid' | 'outline'; boxColor: string; shadow: boolean; align: 'left' | 'center' | 'right';
   x: number; y: number; size: number; rot: number; opacity: number; // centre 0..1, size relative to the short edge
-  start?: number; end?: number; anim?: Anim; loop?: Loop; keys?: Key<Place>[]; two?: boolean; cap?: boolean; of?: string; // video only; of = the clip this caption belongs to; key times count from the start of the layer
+  start?: number; end?: number; anim?: Anim; loop?: Loop; keys?: Key<Place>[]; two?: boolean; cap?: boolean; of?: string; who?: string; // who = the speaker of a caption; video only; of = the clip this caption belongs to; key times count from the start of the layer
   line?: { color: string; w: number }; glow?: string; color2?: string; curve?: number; gap?: number; // text styling: outline, glow, second gradient colour, bend -100..100, letter spacing
   words?: [number, number][]; hi?: { mode: 'color' | 'box' | 'grow' | 'only'; color: string }; // when each word is spoken, counted from the start of the layer
   asset?: string; ar?: number; blend?: GlobalCompositeOperation; mask?: MaskId; flip?: boolean; key?: Chroma; look?: Look; // pictures and clips on top

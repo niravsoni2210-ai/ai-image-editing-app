@@ -20,8 +20,8 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Reels**: eight kinds, with a big opening title, fast cuts, word-by-word captions, a built-in tune, post text with hashtags, and suggested ideas.
 - **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
 - **Long video to shorts**: finds the best parts of a talk of up to an hour and a half, keeps the frame on the speaker, adds a title and word-by-word captions, and saves them all in one go.
-- **Film yourself**: the camera with your script scrolling next to it, several takes, straight into the editor.
-- **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language with an invented voice.
+- **Film yourself**: the camera with your script scrolling next to it, several takes, straight into the editor. Takes are kept if the app closes.
+- **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language, with an invented voice for each speaker.
 - **For reels**: keep the person in view in any shape, pulse, flash or shake on the beat, and a guide that shows where app buttons cover the picture.
 - **Projects**: autosave, backup and restore, brand kit and own fonts.
 

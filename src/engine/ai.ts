@@ -44,11 +44,16 @@ export function friendly(status: number, msg: string) {
   if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
   if (status === 429 && CAPPED.test(msg)) return 'Google has paused this key because it is close to the monthly spending limit set for it. Raise that limit in Google AI Studio, under Spend, or carry on next month. Everything made so far is kept.'; if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
+/** Seconds Google asks us to wait when too many requests came in one minute, or 0 when it does not say or it is longer than a minute or so (a daily limit). */
+export const waitFor = (m: string) => { const q = /retry (?:in|after) ([\d.]+)\s*(ms|s\b|sec)/i.exec(m), n = q ? Number(q[1]) / (q[2] === 'ms' ? 1000 : 1) : 0; return n > 0 && n <= 70 ? n : 0; };
+const rest = (ms: number, signal: AbortSignal) => new Promise<void>((ok) => { const h = setTimeout(done, ms); function done() { clearTimeout(h); signal.removeEventListener('abort', done); ok(); } signal.addEventListener('abort', done); });
 async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
-  for (let i = 0; ; i++) {
+  let waits = 0; for (let i = 0; ; i++) {
     let r: Response; const t0 = Date.now(); try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
     catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.', 0, Date.now() - t0 > 3000); }
     if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
+    // A refused request is free. Small accounts may only make a few a minute, so wait as long as Google says and go on.
+    const sec = r.status === 429 && !CAPPED.test(m) ? waitFor(m) : 0; if (sec && waits < 12) { waits++; i--; await rest(sec * 1000 + 700, signal); if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); continue; }
     if (!CAPPED.test(m) && (r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
 }
@@ -77,13 +82,13 @@ export async function makeVideo(o: { key: string; prompt: string; image?: HTMLCa
   let ready = false; for (let i = 0; i < 150 && !ready; i++) { const s = await (await get(`${API}/files/${id}`)).json(); if (s.state === 'FAILED') throw new AiError('The AI service could not finish this clip.'); ready = s.state === 'ACTIVE'; if (!ready) await new Promise((r) => setTimeout(r, 4000)); } if (!ready) throw new AiError('The clip is taking too long. Try again later.');
   o.onStatus('Downloading…'); return new Blob([await (await get(`${API}/files/${id}:download?alt=media`)).arrayBuffer()], { type: 'video/mp4' });
 }
-export interface Word { text: string; start: number; end: number }
+export interface Word { text: string; start: number; end: number; who?: string } // who = which voice said it, when Google can tell
 export function findWords(j: unknown): Word[] {
-  const sec = (v?: string) => parseFloat(v || ''); const steps = (j as { steps?: { content?: { annotations?: { type: string; text?: string; start_offset?: string; end_offset?: string }[] }[] }[] })?.steps || [];
-  return steps.flatMap((s) => s.content || []).flatMap((c) => c.annotations || []).filter((a) => a.type === 'word_info' && a.text?.trim()).map((a) => ({ text: a.text!.trim(), start: sec(a.start_offset), end: sec(a.end_offset) })).filter((w) => w.start >= 0 && w.end >= w.start).sort((a, b) => a.start - b.start);
+  const sec = (v?: string) => parseFloat(v || ''); const steps = (j as { steps?: { content?: { annotations?: { type: string; text?: string; start_offset?: string; end_offset?: string; speaker?: string }[] }[] }[] })?.steps || [];
+  return steps.flatMap((s) => s.content || []).flatMap((c) => c.annotations || []).filter((a) => a.type === 'word_info' && a.text?.trim()).map((a) => ({ text: a.text!.trim(), start: sec(a.start_offset), end: sec(a.end_offset), ...(a.speaker && { who: a.speaker }) })).filter((w) => w.start >= 0 && w.end >= w.start).sort((a, b) => a.start - b.start);
 }
-/** Speech to text with a start and end time for every word. */
-export const transcribe = async (key: string, wavB64: string, signal: AbortSignal) => findWords(await post(`${API}/interactions`, { model: 'gemini-transcribe-1', input: [{ type: 'audio', data: wavB64, mime_type: 'audio/wav' }], generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim', timestamp_granularities: ['word'] } } } }, key, signal));
+/** Speech to text with a start and end time for every word, and who said it. Asked again without the speakers if Google turns that part down; a refused request is free. */
+export const transcribe = async (key: string, wavB64: string, signal: AbortSignal, who = true): Promise<Word[]> => { try { return findWords(await post(`${API}/interactions`, { model: 'gemini-transcribe-1', input: [{ type: 'audio', data: wavB64, mime_type: 'audio/wav' }], generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim', timestamp_granularities: ['word'], ...(who && { diarization_mode: 'speaker' }) } } } }, key, signal)); } catch (e) { if (who && e instanceof AiError && e.status === 400) return transcribe(key, wavB64, signal, false); throw e; } };
 /** Free request that only asks whether this key may use a model. */
 export async function checkKey(key: string, model: string) { let r: Response; try { r = await fetch(`${API}/models/${model}`, { headers: { 'x-goog-api-key': key } }); } catch { throw new AiError('Could not reach the AI service. Check your internet connection.'); } if (r.ok) return; const j = await r.json().catch(() => null); throw new AiError(friendly(r.status, (Array.isArray(j) ? j[0] : j)?.error?.message || ''), r.status); }
 // Creator. Prices from Google's list, checked 2026-12-24. Voice and script use the rates that start on 1 January 2027, the higher ones.
