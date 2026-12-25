@@ -1,6 +1,4 @@
-import { useState } from 'react'; import { putAsset } from '../db'; import { makeTune, TUNES, tuneBeats, tuneSeconds } from '../engine/tunes'; import { wav2 } from '../engine/soundfx'; import type { Music } from '../engine/video'; import { fail } from './common';
-/** Makes one of the built-in tunes and stores it like any other music file. */
-export async function tuneMusic(id: string): Promise<Music> { const t = TUNES.find((q) => q.id === id)!; return { asset: await putAsset(wav2(await makeTune(id), 48000), t.name), name: t.name, srcDur: tuneSeconds(t), offset: 0, start: 0, volume: 0.6, fade: true, loop: true, beats: tuneBeats(t) }; }
+import { useState } from 'react'; import { TUNES } from '../engine/tunes'; import { tuneMusic } from '../engine/music'; import type { Music } from '../engine/video'; import { fail } from './common';
 export function TuneRow({ now, onUse }: { now?: string; onUse: (m: Music) => void }) {
   const [busy, setBusy] = useState(''); return <div className="stack" style={{ gap: 8 }}><span className="note">Free built-in music. Tap one, then play the video to hear it.</span><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{TUNES.map((t) => <button key={t.id} className="opt" aria-pressed={now === t.name} disabled={!!busy} onClick={() => { setBusy(t.id); tuneMusic(t.id).then(onUse, fail).finally(() => setBusy('')); }}><b>{t.name}</b><small>{busy === t.id ? 'Making it…' : t.note}</small></button>)}</div></div>;
 }

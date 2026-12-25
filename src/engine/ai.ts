@@ -4,7 +4,8 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 const RATIOS: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 1.5], ['3:4', 0.75], ['4:3', 4 / 3], ['4:5', 0.8], ['5:4', 1.25], ['9:16', 9 / 16], ['16:9', 16 / 9]];
 // Google bills each picture plus the model's thinking and any reference picture. Live requests came to 4.0 to 4.8 cents at 1K, not the 3.36 on the price list.
 export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.046, '2K': 0.063 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.046, '2K': 0.046 } }] as const;
-export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07; // Google price list, checked 2026-12-24
+export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07, DRAFT_PRICE_PER_SEC = 0.0232; // Google price list, checked 2026-12-24 and 2026-12-25 (360p)
+export type Res = '360p' | '720p'; export const filmPrice = (r?: Res) => (r === '360p' ? DRAFT_PRICE_PER_SEC : VIDEO_PRICE_PER_SEC);
 export type Quality = '1K' | '2K';
 export const imagePrice = (m: string, q: Quality) => (IMAGE_MODELS.find((x) => x.id === m) || IMAGE_MODELS[0]).price[q];
 
@@ -64,9 +65,9 @@ export async function editImage(o: { key: string; model: string; quality: Qualit
   const flat = mk(o.input.width, o.input.height), fx = ctx(flat); fx.fillStyle = '#fff'; fx.fillRect(0, 0, flat.width, flat.height); fx.drawImage(o.input, 0, 0); const data = await toB64(await toBlob(flat, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
   const j = await post(`${API}/interactions`, { model: o.model, input: [{ type: 'text', text: o.prompt }, { type: 'image', mime_type: 'image/jpeg', data }], response_format: f }, o.key, o.signal); const im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return decode(b64Blob(im.data, im.mime));
 }
-export async function makeVideo(o: { key: string; prompt: string; image?: HTMLCanvasElement; aspect: '16:9' | '9:16'; seconds: number; signal: AbortSignal; onStatus: (s: string) => void }): Promise<Blob> {
+export async function makeVideo(o: { key: string; prompt: string; image?: HTMLCanvasElement; aspect: '16:9' | '9:16'; seconds: number; res?: Res; signal: AbortSignal; onStatus: (s: string) => void }): Promise<Blob> {
   const input: unknown = o.image ? [{ type: 'image', mime_type: 'image/jpeg', data: await toB64(await toBlob(o.image, 'image/jpeg', 0.92)) }, { type: 'text', text: o.prompt }] : o.prompt; o.onStatus('Creating your clip. This can take a few minutes.');
-  const j = await post(`${API}/interactions`, { model: VIDEO_MODEL, input, response_format: { type: 'video', aspect_ratio: o.aspect, duration: `${o.seconds}s`, delivery: 'uri' } }, o.key, o.signal); const v = findMedia(j, 'video'); if (v?.data) return b64Blob(v.data, v.mime); if (!v?.uri) throw new AiError(refusal(j));
+  const j = await post(`${API}/interactions`, { model: VIDEO_MODEL, input, response_format: { type: 'video', aspect_ratio: o.aspect, duration: `${o.seconds}s`, ...(o.res === '360p' ? { resolution: '360p' } : {}), delivery: 'uri' } }, o.key, o.signal); const v = findMedia(j, 'video'); if (v?.data) return b64Blob(v.data, v.mime); if (!v?.uri) throw new AiError(refusal(j));
   const id = /files\/([\w-]+)/.exec(v.uri)?.[1]; if (!id) throw new AiError('The AI service returned a video link the app does not recognise.'); const h = { 'x-goog-api-key': o.key }; o.onStatus('Finishing the clip…');
   // The clip is already paid for at this point, so a dropped connection must not lose it.
   const get = async (url: string) => { for (let n = 0; ; n++) { try { const r = await fetch(url, { headers: h, signal: o.signal }); if (r.ok) return r; if (r.status < 500 && r.status !== 429) throw new AiError(friendly(r.status, 'The clip could not be downloaded.'), r.status); } catch (e) { if (o.signal.aborted || e instanceof AiError) throw e; } if (n >= 7) throw new AiError('The clip was made, but the connection dropped before it could be downloaded.'); o.onStatus('Connection lost. Trying again…'); await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** n, 15000))); } };
@@ -90,14 +91,14 @@ export async function askJson(key: string, prompt: string, schema: unknown, sign
   const j = await post(`${API}/interactions`, { model: SCRIPT_MODEL, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema } }, key, signal), t = findText(j), a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new AiError(refusal(j)); try { return JSON.parse(t.slice(a, b + 1)); } catch { throw new AiError('The AI’s script was cut off. Try again, or choose a shorter video.'); }
 }
 /** Reads text aloud exactly as written. */
-export async function speak(key: string, text: string, voice: string, signal: AbortSignal): Promise<Blob> {
-  const j = await post(`${API}/interactions`, { model: VOICE_MODEL, input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: 'natural, engaging narrator of a short video' }] }] }], response_format: { type: 'audio', mime_type: 'audio/wav' }, generation_config: { speech_config: [{ voice }] } }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, 'audio/wav');
+export async function speak(key: string, text: string, voice: string, signal: AbortSignal, style = 'natural, engaging narrator of a short video'): Promise<Blob> {
+  const j = await post(`${API}/interactions`, { model: VOICE_MODEL, input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }], response_format: { type: 'audio', mime_type: 'audio/wav' }, generation_config: { speech_config: [{ voice }] } }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, 'audio/wav');
 }
 export async function compose(key: string, mood: string, seconds: number, signal: AbortSignal): Promise<Blob> {
   const j = await post(`${API}/interactions`, { model: MUSIC_MODEL, input: `Create a ${Math.max(45, Math.round(seconds))}-second background track for a short narrated video. Mood: ${mood}. Instrumental only, no vocals, no speech. Steady level throughout, with room for a narrator's voice.` }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, a.mime === 'audio/wav' && !a.data.startsWith('UklGR') ? 'audio/mpeg' : a.mime);
 }
-export async function drawPicture(o: { key: string; model: string; quality: Quality; prompt: string; aspect: string; ref?: Blob; signal: AbortSignal }): Promise<Blob> {
-  const input: unknown[] = [{ type: 'text', text: o.prompt }]; if (o.ref) input.push({ type: 'image', mime_type: 'image/jpeg', data: await toB64(await toBlob(await decode(o.ref, 1024), 'image/jpeg', 0.9)) }); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
+export async function drawPicture(o: { key: string; model: string; quality: Quality; prompt: string; aspect: string; ref?: Blob | Blob[]; signal: AbortSignal }): Promise<Blob> {
+  const input: unknown[] = [{ type: 'text', text: o.prompt }]; for (const r of o.ref ? [o.ref].flat() : []) input.push({ type: 'image', mime_type: 'image/jpeg', data: await toB64(await toBlob(await decode(r, 1024), 'image/jpeg', 0.9)) }); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
   const j = await post(`${API}/interactions`, { model: o.model, input, response_format: f }, o.key, o.signal), im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return toBlob(await decode(b64Blob(im.data, im.mime)), 'image/jpeg', 0.95);
 }
 export { maskBounds };
