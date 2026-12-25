@@ -51,15 +51,15 @@ public class StudioPlugin extends Plugin {
     public void begin(PluginCall call) {
         String name = call.getString("name"), mime = call.getString("mime");
         if (name == null || mime == null) { call.reject("Missing file name or type"); return; }
-        boolean video = mime.startsWith("video/");
+        boolean video = mime.startsWith("video/"), image = mime.startsWith("image/");
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-        v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? "Movies" : "Pictures") + "/Edit Studio");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? "Movies" : image ? "Pictures" : "Download") + "/Edit Studio");
         v.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri uri = null;
         try {
-            uri = resolver().insert(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            uri = resolver().insert(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             OutputStream out = uri == null ? null : resolver().openOutputStream(uri);
             if (out == null) throw new IllegalStateException("no stream");
             String id = UUID.randomUUID().toString();

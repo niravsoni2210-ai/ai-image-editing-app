@@ -1,22 +1,44 @@
-import { ctx, mk } from './canvas'; import { Key, Place, valueAt } from './keys';
-export type FontId = 'Inter Variable' | 'Anton' | 'Oswald' | 'Playfair Display' | 'Caveat';
-export const FONTS: { id: FontId; label: string; weight: number }[] = [{ id: 'Inter Variable', label: 'Clean', weight: 700 }, { id: 'Anton', label: 'Poster', weight: 400 },
-  { id: 'Oswald', label: 'Narrow', weight: 500 }, { id: 'Playfair Display', label: 'Serif', weight: 700 }, { id: 'Caveat', label: 'Hand', weight: 700 }];
+import { ctx, mk } from './canvas'; import { Key, Place, valueAt } from './keys'; import { renderer } from './gl'; import { loadPic, Look, lookPasses, pic } from './media';
+export type FontId = string;
+export interface Font { id: FontId; label: string; weight: number; own?: string }
+/** The last four also have Hindi letters; the others fall back to Hind for Hindi. Imported fonts are added at start-up. */
+export const FONTS: Font[] = [{ id: 'Inter Variable', label: 'Clean', weight: 700 }, { id: 'Anton', label: 'Poster', weight: 400 }, { id: 'Oswald', label: 'Narrow', weight: 500 }, { id: 'Playfair Display', label: 'Serif', weight: 700 }, { id: 'Caveat', label: 'Hand', weight: 700 },
+  { id: 'Bebas Neue', label: 'Headline', weight: 400 }, { id: 'Montserrat', label: 'Heavy', weight: 900 }, { id: 'Pacifico', label: 'Brush', weight: 400 }, { id: 'Permanent Marker', label: 'Marker', weight: 400 },
+  { id: 'Hind', label: 'हिन्दी Clean', weight: 700 }, { id: 'Baloo 2', label: 'हिन्दी Round', weight: 800 }, { id: 'Kalam', label: 'हिन्दी Hand', weight: 700 }, { id: 'Rozha One', label: 'हिन्दी Bold', weight: 400 }];
 export type Shape = 'rect' | 'ring' | 'arrow' | 'line' | 'heart' | 'star' | 'bubble';
+export type Anim = 'none' | 'fade' | 'rise' | 'pop' | 'slide' | 'zoom' | 'spin' | 'bounce' | 'type' | 'words'; export type Loop = 'none' | 'pulse' | 'float' | 'swing' | 'shake';
+export const ANIMS: [Anim, string][] = [['none', 'No motion'], ['fade', 'Fade'], ['rise', 'Rise'], ['pop', 'Pop'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['spin', 'Spin'], ['bounce', 'Bounce'], ['type', 'Typing'], ['words', 'Word by word']]; export const LOOPS: [Loop, string][] = [['none', 'Still'], ['pulse', 'Pulse'], ['float', 'Float'], ['swing', 'Swing'], ['shake', 'Shake']];
+export const BLENDS: [GlobalCompositeOperation, string][] = [['source-over', 'Normal'], ['screen', 'Screen'], ['multiply', 'Multiply'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['lighter', 'Add'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['difference', 'Difference'], ['luminosity', 'Light only'], ['color', 'Colour only']];
+export type MaskId = 'none' | 'round' | 'circle' | 'soft' | 'heart' | 'star'; export const MASKS: [MaskId, string][] = [['none', 'Full'], ['round', 'Rounded'], ['circle', 'Oval'], ['soft', 'Soft edge'], ['heart', 'Heart'], ['star', 'Star']];
+export interface Chroma { color: string; range: number; soft: number }
 export interface Layer {
-  id: string; kind: 'text' | 'emoji' | 'shape'; text: string; shape?: Shape; font: FontId; color: string; box: 'none' | 'solid' | 'outline'; boxColor: string; shadow: boolean; align: 'left' | 'center' | 'right';
+  id: string; kind: 'text' | 'emoji' | 'shape' | 'pic' | 'clip'; text: string; shape?: Shape; font: FontId; color: string; box: 'none' | 'solid' | 'outline'; boxColor: string; shadow: boolean; align: 'left' | 'center' | 'right';
   x: number; y: number; size: number; rot: number; opacity: number; // centre 0..1, size relative to the short edge
-  start?: number; end?: number; anim?: 'none' | 'fade' | 'rise' | 'pop'; keys?: Key<Place>[]; cap?: boolean; of?: string; // video only; of = the clip this caption belongs to; key times count from the start of the layer
+  start?: number; end?: number; anim?: Anim; loop?: Loop; keys?: Key<Place>[]; cap?: boolean; of?: string; // video only; of = the clip this caption belongs to; key times count from the start of the layer
+  line?: { color: string; w: number }; glow?: string; color2?: string; curve?: number; gap?: number; // text styling: outline, glow, second gradient colour, bend -100..100, letter spacing
+  words?: [number, number][]; hi?: { mode: 'color' | 'box' | 'grow' | 'only'; color: string }; // when each word is spoken, counted from the start of the layer
+  asset?: string; ar?: number; blend?: GlobalCompositeOperation; mask?: MaskId; flip?: boolean; key?: Chroma; look?: Look; // pictures and clips on top
+  srcDur?: number; in?: number; speed?: number; volume?: number; hasAudio?: boolean; vw?: number; vh?: number; follow?: string; // clips on top
 }
+export type Media = CanvasImageSource & TexImageSource;
 /** The layer as it stands at a moment, with its keyframes applied. */
 export const layerAt = (l: Layer, t: number): Layer => (l.keys?.length ? { ...l, ...valueAt(l.keys, t - (l.start || 0)) } : l);
+/** Moment in the footage of a clip on top. */
+export const overSrc = (l: Layer, t: number) => Math.min(Math.max(0, (l.srcDur || 0) - 0.001), Math.max(0, (l.in || 0) + (t - (l.start || 0)) * (l.speed || 1)));
 export interface Ink { color: string; size: number; pts: number[]; erase?: boolean }
-export const newLayer = (id: string, kind: Layer['kind'], text: string): Layer => ({ id, kind, text, font: 'Inter Variable', color: '#ffffff', box: 'none', boxColor: '#111111', shadow: true, align: 'center', x: 0.5, y: 0.5, size: kind === 'text' ? 0.09 : 0.24, rot: 0, opacity: 1 });
-let measure: CanvasRenderingContext2D | undefined; const m2 = () => (measure ??= ctx(mk(1, 1))); const fontOf = (l: Layer, px: number) => `${l.kind === 'text' ? FONTS.find((f) => f.id === l.font)?.weight || 700 : 400} ${px}px "${l.kind === 'text' ? l.font : 'sans-serif'}", system-ui, sans-serif`;
+export const newLayer = (id: string, kind: Layer['kind'], text: string): Layer => ({ id, kind, text, font: 'Inter Variable', color: '#ffffff', box: 'none', boxColor: '#111111', shadow: true, align: 'center', x: 0.5, y: 0.5, size: kind === 'text' ? 0.09 : kind === 'pic' || kind === 'clip' ? 0.6 : 0.24, rot: 0, opacity: 1 });
+/** Ready-made text looks, for titles and captions. */
+const plain: Partial<Layer> = { box: 'none', shadow: false, line: undefined, glow: undefined, color2: undefined };
+export const TEXT_STYLES: { id: string; name: string; l: Partial<Layer> }[] = [{ id: 'plain', name: 'Plain', l: { ...plain, color: '#ffffff', shadow: true } }, { id: 'tag', name: 'Tag', l: { ...plain, box: 'solid', boxColor: '#111111', color: '#ffffff' } }, { id: 'sun', name: 'Sun', l: { ...plain, font: 'Montserrat', color: '#ffe14d', line: { color: '#111111', w: 14 } } }, { id: 'comic', name: 'Comic', l: { ...plain, font: 'Baloo 2', color: '#ffffff', line: { color: '#d43c1d', w: 16 } } },
+  { id: 'neon', name: 'Neon', l: { ...plain, font: 'Oswald', color: '#fff2fb', glow: '#ff2bd6' } }, { id: 'gold', name: 'Gold', l: { ...plain, font: 'Playfair Display', color: '#fff3c4', color2: '#c98b2e', shadow: true } }, { id: 'ice', name: 'Ice', l: { ...plain, font: 'Anton', color: '#ffffff', color2: '#7cc8ff', line: { color: '#0f3a5c', w: 8 } } }, { id: 'note', name: 'Note', l: { ...plain, font: 'Kalam', box: 'solid', boxColor: '#fff3b0', color: '#33260a' } }, { id: 'hollow', name: 'Hollow', l: { ...plain, font: 'Anton', color: 'transparent', line: { color: '#ffffff', w: 6 } } }];
+let measure: CanvasRenderingContext2D | undefined; const m2 = () => (measure ??= ctx(mk(1, 1)));
+const fontOf = (l: Layer, px: number) => `${l.kind === 'text' ? FONTS.find((f) => f.id === l.font)?.weight || 700 : 400} ${px}px "${l.kind === 'text' ? l.font : 'sans-serif'}", "Hind", system-ui, sans-serif`;
+const setFont = (x: CanvasRenderingContext2D, l: Layer, s: number) => { x.font = fontOf(l, s); x.letterSpacing = `${(l.gap || 0) / 100 * s}px`; };
+const letters = (t: string) => ('Segmenter' in Intl ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map((q) => q.segment) : [...t]);
 
 export function layerSize(l: Layer, W: number, H: number): [number, number] {
-  const s = l.size * Math.min(W, H); if (l.kind === 'shape') return [s, l.shape === 'line' ? Math.max(s * 0.16, 12) : l.shape === 'bubble' ? s * 0.8 : s]; if (l.kind === 'emoji') return [s * 1.2, s * 1.15];
-  m2().font = fontOf(l, s); const lines = l.text.split('\n'), w = Math.max(...lines.map((t) => m2().measureText(t || ' ').width)); return [w + s * 0.6, lines.length * s * 1.2 + s * 0.3];
+  const s = l.size * Math.min(W, H); if (l.kind === 'pic' || l.kind === 'clip') { const a = l.ar || 1; return a >= 1 ? [s, s / a] : [s * a, s]; } if (l.kind === 'shape') return [s, l.shape === 'line' ? Math.max(s * 0.16, 12) : l.shape === 'bubble' ? s * 0.8 : s]; if (l.kind === 'emoji') return [s * 1.2, s * 1.15];
+  setFont(m2(), l, s); const lines = l.text.split('\n'), w = Math.max(...lines.map((t) => m2().measureText(t || ' ').width)); return [w + s * 0.6, lines.length * s * 1.2 + s * 0.3 + Math.abs(l.curve || 0) / 100 * w * 0.35];
 }
 function path(x: CanvasRenderingContext2D, k: Shape, s: number) {
   const r = s / 2; x.beginPath();
@@ -25,25 +47,51 @@ function path(x: CanvasRenderingContext2D, k: Shape, s: number) {
   else if (k === 'bubble') { x.roundRect(-r, -r * 0.8, s, s * 0.6, r * 0.3); x.moveTo(-r * 0.4, r * 0.35); x.lineTo(-r * 0.5, r * 0.78); x.lineTo(0, r * 0.35); }
   else if (k === 'rect') x.roundRect(-r, -r, s, s, r * 0.12); x.closePath();
 }
-export function drawLayers(x: CanvasRenderingContext2D, layers: Layer[], W: number, H: number, t?: number) {
+/** Outline of a picture's mask, drawn around the origin. */
+function maskPath(x: CanvasRenderingContext2D, m: MaskId, w: number, h: number) { x.beginPath(); if (m === 'round') x.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.12); else if (m === 'circle') x.ellipse(0, 0, w / 2, h / 2, 0, 0, 7); else if (m === 'heart' || m === 'star') path(x, m, Math.min(w, h)); else x.rect(-w / 2, -h / 2, w, h); }
+export const keyPass = (k: Chroma) => ({ t: 'key' as const, color: k.color, range: k.range / 250, soft: k.soft / 400 });
+const made = new Map<string, HTMLCanvasElement>();
+/** A picture or clip with its green screen and colours applied. Pictures are kept, clips are done frame by frame. */
+function dressed(l: Layer, src: Media): Media {
+  const P = [...(l.key ? [keyPass(l.key)] : []), ...(l.look ? lookPasses(l.look) : [])]; if (!P.length) return src; const [w, h] = mediaSize(src), k = Math.min(1, 1920 / Math.max(w, h)), id = l.kind === 'pic' ? l.asset + JSON.stringify([l.key, l.look, P.length]) : ''; const hit = id && made.get(id); if (hit) return hit;
+  const r = renderer().run(src, Math.round(w * k), Math.round(h * k), P); if (!id) return r; const c = mk(r.width, r.height); ctx(c).drawImage(r, 0, 0); made.set(id, c); if (made.size > 12) made.delete(made.keys().next().value!); return c;
+}
+export const mediaSize = (s: Media): [number, number] => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [(s as HTMLCanvasElement).width, (s as HTMLCanvasElement).height]);
+let softC: HTMLCanvasElement | null = null;
+function drawMedia(x: CanvasRenderingContext2D, l: Layer, src: Media, w: number, h: number) {
+  let img = dressed(l, src); const m = l.mask || 'none'; if (l.shadow) { x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = Math.min(w, h) * 0.08; x.shadowOffsetY = Math.min(w, h) * 0.02; if (m !== 'soft' && !l.key) { maskPath(x, m, w, h); x.fillStyle = '#000'; if ((l.blend || 'source-over') === 'source-over') x.fill(); } x.restore(); }
+  if (m === 'soft') { const cw = Math.max(1, Math.round(w)), ch = Math.max(1, Math.round(h)); softC ??= mk(1, 1); if (softC.width !== cw || softC.height !== ch) { softC.width = cw; softC.height = ch; } const y = ctx(softC); y.globalCompositeOperation = 'copy'; y.drawImage(img, 0, 0, cw, ch); y.globalCompositeOperation = 'destination-in'; y.save(); y.translate(cw / 2, ch / 2); y.scale(cw / 2, ch / 2); const g = y.createRadialGradient(0, 0, 0.45, 0, 0, 1); g.addColorStop(0, '#000'); g.addColorStop(1, 'transparent'); y.fillStyle = g; y.fillRect(-1, -1, 2, 2); y.restore(); y.globalCompositeOperation = 'source-over'; img = softC; }
+  x.save(); if (m !== 'none' && m !== 'soft') { maskPath(x, m, w, h); x.clip(); } if (l.flip) x.scale(-1, 1); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h); x.restore(); if (l.line && m !== 'soft') { maskPath(x, m, w, h); x.strokeStyle = l.line.color; x.lineWidth = l.line.w / 200 * Math.min(w, h); x.lineJoin = 'round'; x.stroke(); }
+}
+function drawText(x: CanvasRenderingContext2D, l: Layer, s: number, W: number, H: number, at: number | null) {
+  setFont(x, l, s); x.textBaseline = 'middle'; const lines = l.text.split('\n'), [w, h] = layerSize(l, W, H), text = l.kind === 'text';
+  if (text && l.box !== 'none') { x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, s * 0.18); if (l.box === 'solid') { x.fillStyle = l.boxColor; x.fill(); } else { x.strokeStyle = l.boxColor; x.lineWidth = s * 0.07; x.stroke(); } }
+  const wide = w - s * 0.6, shadow = () => { if (l.shadow && l.box !== 'solid' && text) { x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = s * 0.18; x.shadowOffsetY = s * 0.03; } }, clear = () => { x.shadowColor = 'transparent'; x.shadowBlur = x.shadowOffsetY = 0; }; const fill: string | CanvasGradient = l.color2 && text ? ((g) => { g.addColorStop(0, l.color); g.addColorStop(1, l.color2!); return g; })(x.createLinearGradient(0, -s * 0.45, 0, s * 0.45)) : l.color;
+  const put = (t: string, px: number, py: number, color?: string) => { x.save(); x.translate(px, py); if (text && l.glow) { x.shadowColor = l.glow; x.fillStyle = l.glow; for (const b of [0.5, 0.25]) { x.shadowBlur = s * b; x.fillText(t, 0, 0); } clear(); } if (text && l.line) { x.lineJoin = 'round'; x.strokeStyle = l.line.color; x.lineWidth = l.line.w / 100 * s; shadow(); x.strokeText(t, 0, 0); clear(); } else shadow(); if (l.color !== 'transparent' || color) { x.fillStyle = color || fill; x.fillText(t, 0, 0); } x.restore(); };
+  let shown = Infinity; const all = letters(l.text).length; if (text && at !== null && l.anim === 'type') shown = Math.floor(at / Math.min(0.07, (l.end! - l.start!) * 0.6 / Math.max(1, all)));
+  const nWords = l.text.split(/\s+/).filter(Boolean).length, times = l.cap && lines.length > 1 ? null : l.words?.length === nWords ? l.words : l.hi || l.anim === 'words' ? Array.from({ length: nWords }, (_, i): [number, number] => { const d = Math.max(0.1, (l.end || 1) - (l.start || 0)) * (l.words ? 1 : l.hi ? 1 : 0.6) / nWords; return [i * d, (i + 1) * d]; }) : null; const one = at === null ? -1 : times ? times.reduce((k, q, i) => (at >= q[0] ? i : k), -1) : -1;
+  let n = 0, c = 0; lines.forEach((ln, i) => {
+    const lw = x.measureText(ln).width, y = (i - (lines.length - 1) / 2) * s * 1.2 + s * 0.04; let px = l.align === 'left' ? -wide / 2 : l.align === 'right' ? wide / 2 - lw : -lw / 2; x.textAlign = 'left'; if (!text) { x.textAlign = 'center'; put(ln, 0, y); return; }
+    if (l.curve) { const a = l.curve / 100 * Math.PI, R = wide / a, y0 = y - Math.sign(a) * Math.abs(l.curve) / 100 * wide * 0.17; x.textAlign = 'center'; let u = px; for (const g of letters(ln)) { const gw = x.measureText(g).width; if (c++ < shown) { const th = (u + gw / 2) / R; x.save(); x.translate(0, y0 + R); x.rotate(th); put(g, 0, -R); x.restore(); } u += gw; } c++; return; }
+    if (shown !== Infinity) { const g = letters(ln), k = Math.max(0, shown - c); c += g.length + 1; if (k) put(g.slice(0, k).join(''), px, y); return; } if (!times || at === null) { put(ln, px, y); return; }
+    for (const part of ln.split(/(\s+)/)) { const pw = x.measureText(part).width; if (part.trim()) { const k = n++, on = k === one && at < (times[k + 1]?.[0] ?? Infinity), hidden = (l.anim === 'words' && at < times[k][0]) || (l.hi?.mode === 'only' && !on); if (!hidden) { if (on && l.hi?.mode === 'only') { x.save(); x.textAlign = 'center'; put(part, 0, 0, l.hi.color); x.restore(); } else if (on && l.hi) { if (l.hi.mode === 'box') { x.fillStyle = l.hi.color; x.beginPath(); x.roundRect(px - s * 0.12, y - s * 0.56, pw + s * 0.24, s * 1.08, s * 0.2); x.fill(); put(part, px, y); } else if (l.hi.mode === 'grow') { x.save(); x.translate(px + pw / 2, y); x.scale(1.16, 1.16); put(part, -pw / 2, 0, l.hi.color); x.restore(); } else put(part, px, y, l.hi.color); } else put(part, px, y); } } px += pw; }
+  });
+}
+export function drawLayers(x: CanvasRenderingContext2D, layers: Layer[], W: number, H: number, t?: number, get?: (l: Layer) => Media | null) {
   for (const raw of layers) {
-    const l = t === undefined ? raw : layerAt(raw, t); let op = l.opacity, dy = 0, sc = 1;
+    const l = t === undefined ? raw : layerAt(raw, t); let op = l.opacity, dx = 0, dy = 0, sc = 1, ro = 0, at: number | null = null;
     if (t !== undefined && l.start !== undefined && l.end !== undefined) {
-      if (t < l.start || t >= l.end) continue; const d = Math.min(0.35, (l.end - l.start) / 3), i = Math.min(1, (t - l.start) / d), o = Math.min(1, (l.end - t) / d), e = 1 - (1 - i) ** 3;
-      if (l.anim && l.anim !== 'none') op *= Math.min(e, o); if (l.anim === 'rise') dy = (1 - e) * 0.06 * H; if (l.anim === 'pop') sc = i < 1 ? 0.6 + 0.4 * (1 + 1.7 * (i - 1) ** 3 + 0.7 * (i - 1) ** 2) : 1;
+      if (t < l.start || t >= l.end) continue; at = t - l.start; const d = Math.min(0.35, (l.end - l.start) / 3), i = Math.min(1, at / d), o = Math.min(1, (l.end - t) / d), e = 1 - (1 - i) ** 3, an = l.anim || 'none'; if (an !== 'none') op *= an === 'type' || an === 'words' ? o : Math.min(e, o);
+      if (an === 'rise') dy = (1 - e) * 0.06 * H; else if (an === 'pop') sc = i < 1 ? 0.6 + 0.4 * (1 + 1.7 * (i - 1) ** 3 + 0.7 * (i - 1) ** 2) : 1; else if (an === 'slide') dx = (1 - e) * -0.5 * W; else if (an === 'zoom') sc = 1 + (1 - e) * 1.2; else if (an === 'spin') { ro = (1 - e) * -180; sc = 0.3 + 0.7 * e; } else if (an === 'bounce') { const u = Math.min(1, at / Math.min(0.9, (l.end - l.start) / 2)); dy = -Math.abs(Math.cos(u * Math.PI * 2.5)) * (1 - u) ** 2 * 0.25 * H; }
+      if (l.loop === 'pulse') sc *= 1 + 0.06 * Math.sin(at * 6); else if (l.loop === 'float') dy += Math.sin(at * 2.4) * 0.012 * H; else if (l.loop === 'swing') ro += Math.sin(at * 3.2) * 6; else if (l.loop === 'shake') { dx += Math.sin(at * 47) * 0.004 * W; dy += Math.cos(at * 39) * 0.003 * H; }
     }
-    const s = l.size * Math.min(W, H); x.save(); x.globalAlpha = Math.max(0, op); x.translate(l.x * W, l.y * H + dy); x.rotate(l.rot * Math.PI / 180); x.scale(sc, sc);
-    if (l.kind === 'shape') {
+    const s = l.size * Math.min(W, H); x.save(); x.globalAlpha = Math.max(0, op); x.globalCompositeOperation = l.blend || 'source-over'; x.translate(l.x * W + dx, l.y * H + dy); x.rotate((l.rot + ro) * Math.PI / 180); x.scale(sc, sc);
+    if (l.kind === 'pic' || l.kind === 'clip') { const g = l.kind === 'pic' ? pic(l.asset) : get?.(l) || null; if (g && mediaSize(g)[0]) drawMedia(x, l, g, ...layerSize(l, W, H)); else if (l.kind === 'pic' && l.asset) void loadPic(l.asset).catch(() => {}); }
+    else if (l.kind === 'shape') {
       x.fillStyle = x.strokeStyle = l.color; x.lineWidth = Math.max(2, s * 0.06); x.lineCap = x.lineJoin = 'round'; const r = s / 2;
       if (l.shape === 'line' || l.shape === 'arrow') { x.beginPath(); x.moveTo(-r, 0); x.lineTo(r, 0); if (l.shape === 'arrow') { x.moveTo(r * 0.5, -r * 0.45); x.lineTo(r, 0); x.lineTo(r * 0.5, r * 0.45); } x.stroke(); }
       else if (l.shape === 'ring') { x.beginPath(); x.arc(0, 0, r - x.lineWidth / 2, 0, 7); x.stroke(); } else { path(x, l.shape!, s); x.fill(); }
-    } else {
-      x.font = fontOf(l, s); x.textBaseline = 'middle'; const lines = l.text.split('\n'), [w, h] = layerSize(l, W, H);
-      if (l.kind === 'text' && l.box !== 'none') { x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, s * 0.18); if (l.box === 'solid') { x.fillStyle = l.boxColor; x.fill(); } else { x.strokeStyle = l.boxColor; x.lineWidth = s * 0.07; x.stroke(); } }
-      if (l.shadow && l.box !== 'solid' && l.kind === 'text') { x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = s * 0.18; x.shadowOffsetY = s * 0.03; }
-      x.fillStyle = l.color; x.textAlign = l.kind === 'emoji' ? 'center' : l.align; const ax = x.textAlign === 'left' ? -w / 2 + s * 0.3 : x.textAlign === 'right' ? w / 2 - s * 0.3 : 0;
-      lines.forEach((ln, i) => x.fillText(ln, ax, (i - (lines.length - 1) / 2) * s * 1.2 + s * 0.04));
-    } x.restore();
+    } else drawText(x, l, s, W, H, at); x.restore();
   }
 }
 export function drawInk(x: CanvasRenderingContext2D, ink: Ink[], W: number, H: number) {
@@ -56,3 +104,5 @@ export function hitLayer(layers: Layer[], px: number, py: number, W: number, H: 
   for (let i = layers.length - 1; i >= 0; i--) { const l = t === undefined ? layers[i] : layerAt(layers[i], t); if (t !== undefined && l.start !== undefined && (t < l.start || t >= l.end!)) continue; const [w, h] = layerSize(l, W, H), dx = px * W - l.x * W, dy = py * H - l.y * H, a = -l.rot * Math.PI / 180;
     if (Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= Math.max(w, minPx) / 2 && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= Math.max(h, minPx) / 2) return l; } return null;
 }
+/** Files a set of layers needs, for saving and preloading. */
+export const layerAssets = (ls: Layer[]) => ls.flatMap((l) => [l.asset, lutId(l.look?.filter?.id)]).filter((a): a is string => !!a); const lutId = (f?: string) => (f?.startsWith('lut:') ? f.slice(4) : undefined);

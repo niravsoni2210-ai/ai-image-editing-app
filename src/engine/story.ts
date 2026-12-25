@@ -8,7 +8,7 @@ export const LOOKS: { id: Look; label: string; words: string }[] = [{ id: 'photo
 export const VOICES = [['Sulafat', 'Warm'], ['Puck', 'Upbeat'], ['Kore', 'Firm'], ['Achird', 'Friendly'], ['Charon', 'Informative'], ['Vindemiatrix', 'Gentle'], ['Gacrux', 'Mature'], ['Leda', 'Youthful']] as const;
 export type Lang = 'auto' | 'en' | 'hi'; export type Style = 'pictures' | 'mixed' | 'footage';
 export interface Brief { idea: string; seconds: 15 | 30 | 60; aspect: Aspect; lang: Lang; look: Look; voice: string; style: Style; music: boolean }
-export interface Spoken { asset: string; dur: number; lines: { text: string; start: number; end: number }[]; for: string }
+export interface Spoken { asset: string; dur: number; lines: { text: string; start: number; end: number; words?: [number, number][] }[]; for: string }
 export interface DraftScene extends Scene { id: string; voice?: Spoken; pic?: { asset: string; for: string }; film?: { asset: string; for: string }; err?: string }
 export interface Draft { brief: Brief; title: string; mood: string; subject: string; scenes: DraftScene[]; music?: { asset: string; dur: number; for: string } }
 export const newBrief = (): Brief => ({ idea: '', seconds: 30, aspect: '9:16', lang: 'auto', look: 'photo', voice: 'Sulafat', style: 'pictures', music: true });
@@ -84,7 +84,7 @@ export async function assemble(d: Draft): Promise<VideoDoc> {
   for (let i = 0; i < use.length; i++) { const s = use[i], film = s.footage && s.film ? s.film.asset : null, asset = film || s.pic!.asset, v = s.voice?.for === voiceFor(s, d.brief.voice) ? s.voice : undefined, last = i === use.length - 1, len = (v ? LEAD + v.dur + TAIL : 3) + over(last); let c = await probe(await getAsset(asset), `Scene ${i + 1}`, asset);
     c = setLen({ ...c, fit: 'cover', volume: 0, scene: { say: s.say, show: s.show, footage: !!film }, voice: v && { asset: v.asset, dur: v.dur, delay: LEAD, volume: 1 }, trans: { kind: last ? 'none' : 'dissolve', dur: OVER } }, len); if (!film) { if (i % 3 === 2) c.keys = pan(len, i % 2 ? 1 : -1); else c.motion = i % 3 ? 'out' : 'in'; } clips.push(c); }
   const doc: VideoDoc = { ...newVideoDoc(), aspect: d.brief.aspect, clips, story: { look: d.brief.look, voice: d.brief.voice, lang: d.brief.lang, subject: d.subject, ref: d.subject ? use[0].pic!.asset : undefined }, music: d.brief.music && d.music ? { asset: d.music.asset, name: 'AI music', srcDur: d.music.dur, offset: 0, start: 0, volume: 0.5, fade: true, duck: true, loop: true } : null };
-  doc.layers = layout(doc).slots.flatMap((s, i) => { const v = use[i].voice; return s.clip.voice && v ? v.lines.map((l) => capLayer(l.text, s.start + LEAD + l.start, s.start + LEAD + l.end, wide)).map((l) => ({ ...l, of: s.clip.id })) : []; }); return doc;
+  doc.layers = layout(doc).slots.flatMap((s, i) => { const v = use[i].voice; return s.clip.voice && v ? v.lines.map((l) => capLayer(l.text, s.start + LEAD + l.start, s.start + LEAD + l.end, wide, undefined, l.words)).map((l) => ({ ...l, of: s.clip.id })) : []; }); return doc;
 }
 /** Swaps parts of one scene inside a finished video. Titles and stickers after it move here; captions that belong to a clip are moved by `reflow`. */
 export function swapScene(doc: VideoDoc, id: string, q: { scene: Scene; visual?: Clip; voice?: Spoken }): VideoDoc {
@@ -92,7 +92,7 @@ export function swapScene(doc: VideoDoc, id: string, q: { scene: Scene; visual?:
   if (q.visual) { const v = q.visual; c = { ...c, asset: v.asset, kind: v.kind, srcDur: v.srcDur, vw: v.vw, vh: v.vh, hasAudio: v.hasAudio, volume: 0, rev: undefined, speed: 1, motion: v.kind === 'video' ? 'none' : old.motion, keys: v.kind === 'video' ? undefined : old.keys }; }
   if (q.voice) c.voice = { asset: q.voice.asset, dur: q.voice.dur, delay: LEAD, volume: old.voice?.volume ?? 1 }; const was = at.end - at.start, tail = last || c.trans.kind === 'none' ? 0 : c.trans.dur; const len = q.voice ? LEAD + q.voice.dur + TAIL + tail : was; c = setLen(c, len); if (c.keys?.length && c.kind === 'image') { const k = len / Math.max(0.1, was); c.keys = c.keys.map((x) => ({ ...x, t: x.t * k })); }
   const next = { ...doc, clips: doc.clips.map((x) => (x.id === id ? c : x)) }, now = layout(next).slots.find((s) => s.clip.id === id)!, shift = (now.end - now.over) - (at.end - at.over), mine = (l: Layer) => !!l.cap && (l.of ? l.of === id : l.start! >= at.start - 0.01 && l.start! < at.end - at.over); if (Math.abs(shift) < 1e-6 && !q.voice) return next;
-  const like = doc.layers.find((l) => l.cap), caps = q.voice && like ? q.voice.lines.map((l) => capLayer(l.text, now.start + LEAD + l.start, now.start + LEAD + l.end, wide, like)).map((l) => ({ ...l, of: id })) : [];
+  const like = doc.layers.find((l) => l.cap), caps = q.voice && like ? q.voice.lines.map((l) => capLayer(l.text, now.start + LEAD + l.start, now.start + LEAD + l.end, wide, like, l.words)).map((l) => ({ ...l, of: id })) : [];
   return { ...next, layers: [...doc.layers.filter((l) => !(q.voice && mine(l))).map((l) => (!l.of && l.start! >= at.end - at.over - 0.01 ? { ...l, start: l.start! + shift, end: l.end! + shift } : l)), ...caps] };
 }
 export type { Story };

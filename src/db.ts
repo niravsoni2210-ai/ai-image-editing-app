@@ -1,4 +1,4 @@
-import { DBSchema, openDB } from 'idb';
+import { DBSchema, openDB } from 'idb'; import { libraryAssets } from './settings';
 import type { PhotoDoc } from './engine/photo'; import type { VideoDoc } from './engine/video'; import type { Draft } from './engine/story';
 export interface Project { id: string; kind: 'photo' | 'video' | 'story'; name: string; created: number; updated: number; thumb?: Blob; photo?: PhotoDoc; video?: VideoDoc; draft?: Draft; assets: string[] }
 interface S extends DBSchema { projects: { key: string; value: Project; indexes: { updated: number } }; assets: { key: string; value: { id: string; blob: Blob; name: string; at: number } } }
@@ -12,4 +12,4 @@ export const listProjects = async () => (await (await db).getAllFromIndex('proje
 export async function deleteProject(id: string) { const d = await db; await d.delete('projects', id); await sweep(); }
 export async function duplicateProject(id: string) { const p = await getProject(id); if (!p) return; const n = Date.now(); await saveProject({ ...structuredClone(p), id: crypto.randomUUID(), name: p.name + ' copy', created: n, updated: n }); }
 /** Removes files no project refers to (undone AI edits, deleted projects). New files are skipped: their project may still be saving. */
-export async function sweep() { const d = await db, used = new Set((await d.getAll('projects')).flatMap((p) => p.assets)); for (const k of await d.getAllKeys('assets')) if (!used.has(k)) { const a = await d.get('assets', k); if (a && Date.now() - a.at > 600000) await d.delete('assets', k); } }
+export async function sweep() { const d = await db, used = new Set([...(await d.getAll('projects')).flatMap((p) => p.assets), ...libraryAssets()]); for (const k of await d.getAllKeys('assets')) if (!used.has(k)) { const a = await d.get('assets', k); if (a && Date.now() - a.at > 600000) await d.delete('assets', k); } }
