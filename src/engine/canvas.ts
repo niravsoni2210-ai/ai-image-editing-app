@@ -13,11 +13,11 @@ async function decodeHeic(b: Blob): Promise<HTMLCanvasElement> {
   const lib = (await import('libheif-js/wasm-bundle')).default, img = new lib.HeifDecoder().decode(new Uint8Array(await b.arrayBuffer()))[0]; if (!img) throw new Error('This HEIC photo is damaged and cannot be opened.');
   const w = img.get_width(), h = img.get_height(), c = mk(w, h), x = ctx(c), d = x.createImageData(w, h); await new Promise<void>((ok, no) => img.display(d, (r) => (r ? ok() : no(new Error('This HEIC photo is damaged and cannot be opened.'))))); x.putImageData(d, 0, 0); img.free?.(); return c;
 }
-/** Converts HEIC once, when it is added, so projects reopen quickly. Other files are kept as they are. */
-export async function importFile<T extends Blob>(f: T): Promise<Blob> { return !f.type.startsWith('video/') && await isHeic(f) ? toBlob(await decode(f), 'image/jpeg', 0.97) : f; }
+/** Converts HEIC and camera RAW once, when it is added, so projects reopen quickly. Other files are kept as they are. */
+export async function importFile<T extends Blob>(f: T): Promise<Blob> { if (f.type.startsWith('video/')) return f; const { isRaw, decodeRaw } = await import('./raw'); if (await isRaw(f)) return toBlob(await decodeRaw(f, () => window.dispatchEvent(new Event('raw-preview'))), 'image/jpeg', 0.97); return await isHeic(f) ? toBlob(await decode(f), 'image/jpeg', 0.97) : f; }
 export async function decode(b: Blob, max = Infinity): Promise<HTMLCanvasElement> {
   let bmp: ImageBitmap;
-  try { bmp = await createImageBitmap(b, { imageOrientation: 'from-image' }); } catch { if (await isHeic(b)) return scaled(await decodeHeic(b), max); throw new Error('This image format cannot be opened. Try a JPEG, PNG, WebP or HEIC.'); }
+  try { bmp = await createImageBitmap(b, { imageOrientation: 'from-image' }); } catch { if (await isHeic(b)) return scaled(await decodeHeic(b), max); throw new Error('This image format cannot be opened. Try a JPEG, PNG, WebP, HEIC or camera RAW.'); }
   const [w, h] = fit(bmp.width, bmp.height, max), c = mk(w, h), x = ctx(c); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h); bmp.close(); return c;
 }
 export const uid = () => crypto.randomUUID();

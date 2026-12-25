@@ -1,4 +1,4 @@
-import { Adjust, isNeutral, neutral } from './params'; import { lookPasses, pic } from './media'; import type { Field } from './reshape';
+import { Adjust, isNeutral, neutral } from './params'; import { lookPasses, pic } from './media'; import type { Field } from './reshape'; import type { Part } from './face';
 import { Pass, renderer } from './gl';
 import { Area, buildMask, Seg, isObj, ObjId } from './mask';
 import { clamp, ctx, fit, mk, scaled } from './canvas';
@@ -9,7 +9,7 @@ export interface Geometry { rot: 0 | 1 | 2 | 3; flipX: boolean; flipY: boolean; 
 export interface Pad { ratio: number; border: number; round: number; low: boolean; fill: 'color' | 'blur'; color: string }
 /** Lens blur: everything outside a band or a circle. x and y are on the base photo. */
 export interface Lens { kind: 'band' | 'circle'; x: number; y: number; size: number; amount: number; angle: number }
-export interface Local { id: string; name: string; area: Area; adjust: Adjust; on: boolean }
+export interface Local { id: string; name: string; area: Area; adjust: Adjust; on: boolean; make?: { part: Part; v: number; color: string } } // make: put there by the make-up tool
 export interface PhotoDoc {
   base: string; // asset id of the current pixels; AI and heal write a new asset, everything else stays a parameter
   geo: Geometry; adjust: Adjust; filter: { id: string; amount: number }; locals: Local[];

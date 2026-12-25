@@ -10,12 +10,16 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 
 ## What it does
 
-- **Photos**: edit one named part with AI (hair, clothes, a tapped object), light and colour, looks and colour tables (LUT), curves, heal and touch-ups, reshape, lens blur, perspective, backdrop removal and new scenes, AI expand, AI restyle, text, stickers, ready designs, frames, collage and batch editing.
-- **Video**: trim, split, speed curves, freeze, reverse, steady, 15 effects, 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
-- **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud and AI music.
+- **Photos**: edit one named part with AI (hair, clothes, a tapped object), light and colour, looks and colour tables (LUT), curves, heal and touch-ups, reshape, automatic make-up and face shaping, RAW camera files, lens blur, perspective, backdrop removal and new scenes, AI expand, AI restyle, text, stickers, ready designs, frames, collage and batch editing.
+- **Video**: trim, split, speed curves, smooth slow motion (new in-between frames), freeze, reverse, steady, 15 effects, 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
+- **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.
+- **Templates**: eight ready videos with words, music and cuts on the beat.
+- **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak.
 - **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out.
 - **Create from an idea**: script, voice, pictures or footage and music, opened in the editor.
 - **Projects**: autosave, backup and restore, brand kit and own fonts.
+
+Limits: smooth slow motion works on up to 60 seconds of footage at a time, the person cut-out on up to 5 minutes.
 
 Build: `npm install`, `npm run sync`, then `cd android && ./gradlew assembleRelease`.
 
@@ -24,3 +28,8 @@ Release signing reads `android/signing.properties` and `android/edit-studio.keys
 All AI requests go straight from the phone to Google with the owner's key. Everything else runs on the phone.
 
 `prototype/` is the first web-only trial, kept for reference. To run it, it also needs `models/selfie_multiclass_256x256.tflite` (a copy is in `public/models/`) and the `@mediapipe/tasks-vision` package files in `vendor/tasks-vision/`.
+
+## Third-party files
+
+- `public/raw/`: [LibRaw](https://www.libraw.org) (LGPL 2.1 or CDDL 1.0), unchanged, compiled to WebAssembly by [libraw-wasm](https://github.com/ybouane/LibRaw-Wasm) 1.1.0 (ISC). It is a separate file and can be replaced by another build. Later versions need shared memory, which Android's WebView does not have.
+- `public/models/face_landmarker.task`: Google MediaPipe face model (Apache 2.0).
