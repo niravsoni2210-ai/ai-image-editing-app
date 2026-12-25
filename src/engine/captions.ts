@@ -7,10 +7,10 @@ export function wav(s: Float32Array, rate: number) {
 }
 /** End of a part, moved to the quietest moment in its last ten seconds so no word is cut in half. */
 export function quietCut(s: Float32Array, from: number, rate: number, part = PART) { const end = from + part * rate; if (end >= s.length) return s.length; const w = Math.round(rate * 0.2); let best = end, low = Infinity; for (let a = end - 10 * rate; a < end; a += w >> 1) { let e = 0; for (let i = a; i < a + w; i += 4) e += s[i] * s[i]; if (e < low) { low = e; best = a + (w >> 1); } } return best; }
-/** Groups words into short lines: breaks at pauses, sentence ends, and before a line gets too long to read. */
+/** Groups words into short lines: breaks at pauses, sentence ends, and before a line gets too long to read. A very short last word stays with its sentence. */
 export function toLines(words: Word[], maxChars: number): { text: string; start: number; end: number }[] {
   const out: { text: string; start: number; end: number }[] = []; let cur: Word[] = []; const flush = () => { if (cur.length) out.push({ text: cur.map((w) => w.text).join(' '), start: cur[0].start, end: cur[cur.length - 1].end }); cur = []; };
-  for (const w of words) { const l = cur[cur.length - 1]; if (l && (w.start - l.end > 0.6 || w.end - cur[0].start > 3.5 || cur.map((q) => q.text).join(' ').length + w.text.length + 1 > maxChars || /[.!?।…]$/.test(l.text))) flush(); cur.push(w); } flush();
+  for (const w of words) { const l = cur[cur.length - 1]; if (l && (w.start - l.end > 0.6 || w.end - cur[0].start > 3.5 || cur.map((q) => q.text).join(' ').length + w.text.length + 1 > maxChars + (/[.!?।…]$/.test(w.text) ? 3 : 0) || /[.!?।…]$/.test(l.text))) flush(); cur.push(w); } flush();
   return out.map((c, i) => { const next = out[i + 1]?.start ?? Infinity; return { ...c, end: Math.max(c.start + 0.1, Math.min(next, Math.max(c.end + 0.25, c.start + 0.7))) }; });
 }
 /** Puts the known script on the timing of what was heard. The words always come from the script, so spelling is right even when the listener misheard. */

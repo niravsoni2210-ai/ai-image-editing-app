@@ -2,7 +2,8 @@ import { clamp, ctx, decode, fit, mk, toB64, toBlob } from './canvas';
 import { maskBounds } from './mask';
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const RATIOS: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 1.5], ['3:4', 0.75], ['4:3', 4 / 3], ['4:5', 0.8], ['5:4', 1.25], ['9:16', 9 / 16], ['16:9', 16 / 9]];
-export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.0336, '2K': 0.0504 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.0336, '2K': 0.0336 } }] as const;
+// Google bills each picture plus the model's thinking and any reference picture. Live requests came to 4.0 to 4.8 cents at 1K, not the 3.36 on the price list.
+export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.046, '2K': 0.063 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.046, '2K': 0.046 } }] as const;
 export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07; // Google price list, checked 2026-12-24
 export type Quality = '1K' | '2K';
 export const imagePrice = (m: string, q: Quality) => (IMAGE_MODELS.find((x) => x.id === m) || IMAGE_MODELS[0]).price[q];
@@ -57,6 +58,8 @@ export function editPrompt(cmd: string, words: string, i: number, n: number, pad
   return `Edit this photo according to this instruction: "${cmd}".\n${words ? `Change only the ${words}. ` : ''}Keep everything else exactly as it is: identity and face of anyone shown, pose, framing, background, lighting and colours. Do not crop, zoom, shift or reframe; the result must line up exactly with the input photo. Match the photo's grain and sharpness and keep it photorealistic.${padded ? ' The blurred border is padding: leave it as it is.' : ''}${n > 1 ? ` This is option ${i + 1} of ${n}: give a distinct, plausible interpretation.` : ''}`;
 }
 export const removePrompt = 'Remove the object or person marked in solid magenta and fill the space with what would naturally be behind it. Keep everything outside the magenta area exactly as it is: do not crop, zoom, shift or reframe. No magenta may remain.';
+/** Counts a request that was stopped part-way too: Google may still bill it, and the monthly limit relies on this total. */
+export const billed = async <T,>(ask: Promise<T>, signal: AbortSignal, pay: (usd: number) => void, usd: number) => { try { return await ask; } catch (e) { if (signal.aborted) pay(usd); throw e; } };
 export async function editImage(o: { key: string; model: string; quality: Quality; prompt: string; input: HTMLCanvasElement; aspect: string; signal: AbortSignal }) {
   const data = await toB64(await toBlob(o.input, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
   const j = await post(`${API}/interactions`, { model: o.model, input: [{ type: 'text', text: o.prompt }, { type: 'image', mime_type: 'image/jpeg', data }], response_format: f }, o.key, o.signal); const im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return decode(b64Blob(im.data, im.mime));

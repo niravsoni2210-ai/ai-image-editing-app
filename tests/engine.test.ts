@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/db', () => ({ getAsset: async () => new Blob() }));
 import { curveLut, FILTERS, filterAdjust, hexRgb, isNeutral, neutral } from '../src/engine/params';
 import { cropToRatio, frameSize, newGeo, outSize } from '../src/engine/photo';
-import { findMedia, friendly, planCrop } from '../src/engine/ai';
+import { billed, findMedia, friendly, planCrop } from '../src/engine/ai';
 import { alignWords, quietCut, toLines } from '../src/engine/captions';
 import { putKey, valueAt } from '../src/engine/keys';
-import { holes, samePart, areasFromCommand, needsRoom } from '../src/engine/mask';
+import { holes, samePart, areasFromCommand, keepsFace, needsRoom } from '../src/engine/mask';
 import { cost, Draft, needs, newBrief, picFor, readScript, ready, setLen, swapScene, voiceFor } from '../src/engine/story';
 import { activeSlots, Clip, copyClip, docAssets, duckAt, reflow, spoken, clipDur, gainAt, layout, musicGain, newVideoDoc, outputSize, splitAt, srcTime, VideoDoc } from '../src/engine/video';
 
@@ -16,6 +16,8 @@ describe('commands choose areas', () => {
   it.each([['change the hair', ['hair']], ['adjust the hair to be curly', ['hair']], ['make the shirt red', ['clothes']], ['replace the background with a beach', ['background']]])('%s', (c, a) => expect(areasFromCommand(c)).toEqual(a));
   it('does not guess when no part is named', () => expect(areasFromCommand('make it nicer')).toEqual([]));
   it('does not match inside other words', () => expect(areasFromCommand('add a wheelchair and a surface')).toEqual([]));
+  it('a request stopped part-way still counts towards the monthly limit, once', async () => { const a = new AbortController(); let usd = 0; const pay = (u: number) => { usd += u; }; await billed(Promise.resolve(1), a.signal, pay, 0.05); await billed(Promise.reject(new Error('refused')), a.signal, pay, 0.05).catch(() => {}); expect(usd).toBe(0); a.abort(); await billed(Promise.reject(new Error('stopped')), a.signal, pay, 0.05).catch(() => {}); expect(usd).toBe(0.05); });
+  it('protects the face unless the edit is about it', () => { expect(keepsFace(['hair'], 'curly hair')).toBe(true); expect(keepsFace(['clothes'], 'bigger coat')).toBe(true); expect(keepsFace(['hair'], 'add bangs')).toBe(false); expect(keepsFace(['hair', 'face'], 'hair and lipstick')).toBe(false); });
   it('gives longer hair more room', () => { expect(needsRoom('make the hair longer')).toBe(true); expect(needsRoom('make the hair red')).toBe(false); });
 });
 describe('colour', () => {
@@ -75,5 +77,6 @@ describe('videos from an idea', () => {
   it('a remade longer scene pushes everything after it along', () => { const d = { ...doc(still('a', 3, 2), still('b', 5, 2)), layers: [cap('a', 0.2, 1), cap('b', 2.8, 4), { id: 't', start: 4, end: 5, text: 'title' } as never] }; const s = reflow(d, swapScene(d, 'a', { scene: { say: 'n', show: 'y', footage: false }, voice: { asset: 'n', dur: 4, lines: [{ text: 'n', start: 0, end: 2 }], for: '' } })); expect(layout(s).slots[1].start).toBeCloseTo(4.55); expect(s.layers.find((l) => l.of === 'b')!.start).toBeCloseTo(4.75); expect(s.layers.find((l) => l.id === 't')!.start).toBeCloseTo(5.95); expect(s.layers.filter((l) => l.of === 'a').map((l) => l.text)).toEqual(['n']); });
   it('voices and pictures are kept with the project', () => expect(docAssets({ ...doc(still('a', 3, 2)), story: { look: 'photo', voice: 'x', lang: 'en', subject: '', ref: 'r' } }).sort()).toEqual(['a', 'r', 'va']));
   it('short footage is slowed, never frozen', () => { const c = setLen(clip('f', 4), 5); expect(clipDur(c)).toBeCloseTo(5); expect(c.speed).toBeCloseTo(0.8); });
+  it('a tiny last word is not left alone on its own caption', () => { const w = 'सारा गुस्सा यहीं निकाल लो।'.split(' ').map((text, i) => ({ text, start: i * 0.3, end: i * 0.3 + 0.25 })); expect(toLines(w, 24).map((l) => l.text)).toEqual(['सारा गुस्सा यहीं निकाल लो।']); });
   it('captions use the script, not what was misheard', () => { const w = alignWords('नमस्ते <short pause> दोस्तों there', [{ text: 'namaste', start: 0.1, end: 0.6 }, { text: 'doston', start: 1, end: 1.5 }, { text: 'hair', start: 1.6, end: 2 }], 2.2); expect(w.map((q) => q.text)).toEqual(['नमस्ते', 'दोस्तों', 'there']); expect(w[0].start).toBeCloseTo(0.1); expect(w[2].end).toBeCloseTo(2); for (let i = 1; i < 3; i++) expect(w[i].start).toBeGreaterThanOrEqual(w[i - 1].start); expect(alignWords('a b', [], 2)[1].end).toBeCloseTo(2); });
 });

@@ -11,7 +11,7 @@ export type KnownId = (typeof AREAS)[number]['id'];
 /** An object the user tapped, named by the tapped point, so it can be found again after reopening or after another edit. */
 export type ObjId = `at:${string}`; export type AreaId = KnownId | ObjId; export const isObj = (id: string): id is ObjId => id.startsWith('at:');
 export interface Stroke { mode: 'add' | 'erase'; size: number; pts: number[] } // size relative to long edge, points 0..1
-export interface Area { ids: AreaId[]; strokes: Stroke[]; expand: number; feather: number; not?: ObjId[] } // not = objects to leave out
+export interface Area { ids: AreaId[]; strokes: Stroke[]; expand: number; feather: number; not?: ObjId[]; keepFace?: boolean } // not = objects to leave out; keepFace = extra room never spreads onto the face
 export const emptyArea = (ids: AreaId[] = []): Area => ({ ids, strokes: [], expand: 0, feather: 4 });
 export interface Seg { w: number; h: number; masks: Float32Array[]; guide: HTMLCanvasElement; objs?: Record<string, { w: number; h: number; m: Float32Array }> }
 
@@ -25,6 +25,9 @@ const WORDS: [KnownId, RegExp][] = [
 export const areasFromCommand = (t: string): KnownId[] => WORDS.filter(([, r]) => r.test(t)).map(([id]) => id);
 /** Edits that grow past the current outline need room around it. */
 export const needsRoom = (t: string) => /\b(long|longer|volume|bigger|fuller|afro|curl\w*|beard|add|hat|wavy|ponytail|bun)\b/i.test(t);
+
+/** The face stays untouched unless the edit is about the face, or about hair that falls over it. */
+export const keepsFace = (ids: AreaId[], t: string) => !ids.some((i) => i === 'face' || i === 'skin' || i === 'person') && !/\b(bangs|fringe|face|beard|mou?stache|glasses|sunglasses|mask|make-?up)\b/i.test(t);
 
 const files = async () => (await import('@mediapipe/tasks-vision')).FilesetResolver.forVisionTasks(new URL('./wasm', location.href).href.replace(/\/$/, ''));
 let segP: Promise<ImageSegmenter> | null = null;
@@ -105,7 +108,7 @@ const classesOf = (ids: AreaId[]) => [...new Set(ids.flatMap((id) => [...(AREAS.
 const blurred = (s: HTMLCanvasElement, px: number) => {
   const W = s.width, H = s.height, p = Math.ceil(px * 3) + 1, b = mk(W + 2 * p, H + 2 * p), y = ctx(b); y.imageSmoothingEnabled = false;
   for (const [sx, sw, dx, dw] of [[0, 1, 0, p], [0, W, p, W], [W - 1, 1, p + W, p]]) for (const [sy, sh, dy, dh] of [[0, 1, 0, p], [0, H, p, H], [H - 1, 1, p + H, p]]) y.drawImage(s, sx, sy, sw, sh, dx, dy, dw, dh);
-  const c = mk(W, H), x = ctx(c, true); x.filter = `blur(${px}px)`; x.drawImage(b, -p, -p); return c;
+  const c = mk(W, H), x = ctx(c, true); x.filter = `blur(${px}px)`; x.drawImage(b, -p, -p); x.filter = 'none'; return c; // the caller draws on this canvas next, and that must not be blurred too
 };
 
 /** White canvas whose alpha is the area, or null when the area is empty. */
@@ -114,7 +117,11 @@ export function buildMask(area: Area, seg: Seg | null, W: number, H: number): HT
   const [w, h] = fit(W, H, 1024), long = Math.max(w, h); let m = mk(w, h);
   if (hasSeg) {
     ctx(m).drawImage(idsMask(seg!, area.ids, area.not).c, 0, 0, w, h);
-    if (area.expand > 0) { const px = area.expand / 100 * 0.1 * long, b = blurred(m, px), x = ctx(b, true), im = x.getImageData(0, 0, w, h), d = im.data; for (let i = 3; i < d.length; i += 4) { d[i] = clamp((d[i] - 13) * 6.7, 0, 255); d[i - 1] = d[i - 2] = d[i - 3] = 255; } x.putImageData(im, 0, 0); m = b; }
+    if (area.expand > 0) { const px = area.expand / 100 * 0.1 * long, b = blurred(m, px), x = ctx(b, true), im = x.getImageData(0, 0, w, h), d = im.data; for (let i = 3; i < d.length; i += 4) { d[i] = clamp((d[i] - 13) * 6.7, 0, 255); d[i - 1] = d[i - 2] = d[i - 3] = 255; } x.putImageData(im, 0, 0);
+      if (area.keepFace && idsMask(seg!, ['face']).cov > 0.002) { // the face, drawn in a little so the hairline can still blend
+        const f = mk(w, h), fx = ctx(f, true); fx.drawImage(idsMask(seg!, ['face']).c, 0, 0, w, h); const fi = fx.getImageData(0, 0, w, h); for (let i = 3; i < fi.data.length; i += 4) fi.data[i] = fi.data[i] > 90 ? 255 : 0; fx.putImageData(fi, 0, 0); // the detector is rarely fully sure, so decide yes or no first
+        const k = blurred(f, 0.012 * long), kx = ctx(k, true), ki = kx.getImageData(0, 0, w, h), q = ki.data; for (let i = 3; i < q.length; i += 4) q[i] = clamp((q[i] - 178) * 5, 0, 255); kx.putImageData(ki, 0, 0); x.globalCompositeOperation = 'destination-out'; x.drawImage(k, 0, 0); x.globalCompositeOperation = 'source-over'; }
+      m = b; }
   }
   const x = ctx(m); x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineCap = x.lineJoin = 'round';
   for (const s of area.strokes) {
