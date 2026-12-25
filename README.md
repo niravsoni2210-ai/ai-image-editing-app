@@ -21,6 +21,8 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
 - **Projects**: autosave, backup and restore, brand kit and own fonts.
 
+RAW: Canon's compact format (C-RAW), Sigma and damaged files open as the full-size picture the camera stored in them; other RAW files are developed from the sensor data.
+
 Limits: smooth slow motion works on up to 60 seconds of footage at a time, the person cut-out on up to 5 minutes.
 
 Build: `npm install`, `npm run sync`, then `cd android && ./gradlew assembleRelease`.

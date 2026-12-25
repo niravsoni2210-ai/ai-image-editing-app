@@ -4,6 +4,8 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 const RATIOS: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 1.5], ['3:4', 0.75], ['4:3', 4 / 3], ['4:5', 0.8], ['5:4', 1.25], ['9:16', 9 / 16], ['16:9', 16 / 9]];
 // Google bills each picture plus the model's thinking and any reference picture. Live requests came to 4.0 to 4.8 cents at 1K, not the 3.36 on the price list.
 export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.046, '2K': 0.063 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.046, '2K': 0.046 } }] as const;
+/** Changing the whole look of a photo always uses the stronger model: the fast one hardly changes it. */
+export const STYLE_MODEL = IMAGE_MODELS[0].id;
 export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07, DRAFT_PRICE_PER_SEC = 0.0232; // Google price list, checked 2026-12-24 and 2026-12-25 (360p)
 export type Res = '360p' | '720p'; export const filmPrice = (r?: Res) => (r === '360p' ? DRAFT_PRICE_PER_SEC : VIDEO_PRICE_PER_SEC);
 export type Quality = '1K' | '2K';
@@ -37,16 +39,17 @@ export function composite(base: HTMLCanvasElement, edit: HTMLCanvasElement, p: P
 }
 
 export class AiError extends Error { /** paid = Google may have done the work, so it counts towards the monthly limit */ constructor(m: string, public status = 0, public paid = false) { super(m); } }
+const CAPPED = /spend(ing)? cap/i;
 export function friendly(status: number, msg: string) {
   if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
-  if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
+  if (status === 429 && CAPPED.test(msg)) return 'Google has paused this key because it is close to the monthly spending limit set for it. Raise that limit in Google AI Studio, under Spend, or carry on next month. Everything made so far is kept.'; if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
 async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
   for (let i = 0; ; i++) {
     let r: Response; const t0 = Date.now(); try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
     catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.', 0, Date.now() - t0 > 3000); }
     if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
-    if ((r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
+    if (!CAPPED.test(m) && (r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
 }
 export function findMedia(n: unknown, type: 'image' | 'video' | 'audio'): { data?: string; uri?: string; mime: string } | null {

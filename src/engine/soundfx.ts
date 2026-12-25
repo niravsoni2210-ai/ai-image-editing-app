@@ -35,8 +35,8 @@ export function findBeats(x: Float32Array, rate: number): { bpm: number; beats: 
   const beats: number[] = []; for (let i = e; i >= 0; i = from[i]) beats.unshift((i * H + N / 2) / rate); const g = beats.slice(1).map((b, i) => b - beats[i]).sort((a, b) => a - b); return { bpm: g.length ? Math.round(60 / g[g.length >> 1]) : 0, beats };
 }
 /** The parts of a sound where somebody is speaking, with a little room around each. */
-export function speechParts(x: Float32Array, rate: number, gap = 0.5, pad = 0.12): [number, number][] {
-  const W = Math.round(rate * 0.02), e: number[] = []; for (let i = 0; i + W <= x.length; i += W) { let s = 0; for (let k = i; k < i + W; k++) s += x[k] * x[k]; e.push(Math.sqrt(s / W)); } if (!e.length) return []; const q = [...e].sort((a, b) => a - b), quiet = q[Math.floor(q.length * 0.1)], loud = q[Math.floor(q.length * 0.95)], th = Math.max(0.003, Math.min(quiet * 3, loud * 0.35), loud * 0.07); const dur = x.length / rate, out: [number, number][] = [];
+export function speechParts(x: Float32Array, rate: number, gap = 0.5, pad = 0.12, floor = 0.07): [number, number][] {
+  const W = Math.round(rate * 0.02), e: number[] = []; for (let i = 0; i + W <= x.length; i += W) { let s = 0; for (let k = i; k < i + W; k++) s += x[k] * x[k]; e.push(Math.sqrt(s / W)); } if (!e.length) return []; const q = [...e].sort((a, b) => a - b), quiet = q[Math.floor(q.length * 0.1)], loud = q[Math.floor(q.length * 0.95)], th = Math.max(0.003, Math.min(quiet * 3, loud * 0.35), loud * floor); const dur = x.length / rate, out: [number, number][] = [];
   e.forEach((v, i) => { if (v < th) return; const a = i * W / rate, b = a + W / rate, l = out[out.length - 1]; if (l && a - l[1] < gap) l[1] = b; else out.push([a, b]); }); return out.filter(([a, b]) => b - a >= 0.08).map(([a, b]) => [Math.max(0, a - pad), Math.min(dur, b + pad)]);
 }
 /** Loudness of the parts that can be heard, so silence does not pull the figure down. */
