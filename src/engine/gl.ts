@@ -85,12 +85,15 @@ void main(){ vec4 c=texture(src,uv); float d=distance(cc(c.rgb),cc(key)); float 
 const LUT = `${HEAD} uniform highp sampler3D cube; uniform float n,amount; void main(){ vec4 c=texture(src,uv); o=vec4(mix(c.rgb,texture(cube,clamp(c.rgb,0.,1.)*(n-1.)/n+.5/n).rgb,amount),c.a); }`;
 const WARP = `${HEAD} uniform mat3 m; void main(){ vec3 p=m*vec3(uv,1.); vec2 q=p.xy/p.z; o=texture(src,clamp(q,0.,1.)); }`;
 
+const MESH = `${HEAD} uniform sampler2D mesh; void main(){ vec2 d=texture(mesh,vec2(uv.x,1.-uv.y)).rg; o=texture(src,clamp(uv+vec2(d.x,-d.y),0.,1.)); }`;
+
 export type Pass =
   | { t: 'adjust'; a: Adjust; amount?: number; mask?: HTMLCanvasElement; vig?: [number, number, number, number] }
   | { t: 'fx'; id: string; amount: number; time: number }
   | { t: 'key'; color: string; range: number; soft: number }
   | { t: 'lut'; lut: Lut; amount: number }
   | { t: 'warp'; m: number[] }
+  | { t: 'mesh'; w: number; h: number; d: Float32Array }
   | { t: 'bg'; mode: 'blur' | 'color' | 'clear'; amount: number; color: string; mask: HTMLCanvasElement };
 type Tex = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 
@@ -171,6 +174,7 @@ export class Renderer {
         gl.uniform4f(u('vig'), ...(p.vig || [0.5, 0.5, 0.5, 0.5])); this.draw(next, w, h); if (sm) this.free(sm); if (wide) this.free(wide);
       } else if (p.t === 'fx') { const u = this.use(FX); this.bind(0, cur.tex, u('src')); gl.uniform1i(u('mode'), FX_IDS.indexOf(p.id)); gl.uniform1f(u('k'), p.amount); gl.uniform1f(u('time'), p.time); gl.uniform2f(u('size'), w, h); this.draw(next, w, h);
       } else if (p.t === 'key') { const u = this.use(KEY); this.bind(0, cur.tex, u('src')); gl.uniform3f(u('key'), ...hexRgb(p.color)); gl.uniform1f(u('range'), p.range); gl.uniform1f(u('soft'), p.soft); this.draw(next, w, h);
+      } else if (p.t === 'mesh') { const t = this.bare(gl.LINEAR); temp.push(t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, p.w, p.h, 0, gl.RGBA, gl.FLOAT, p.d); const u = this.use(MESH); this.bind(0, cur.tex, u('src')); this.bind(1, t, u('mesh')); this.draw(next, w, h);
       } else if (p.t === 'warp') { const u = this.use(WARP); this.bind(0, cur.tex, u('src')); gl.uniformMatrix3fv(u('m'), false, p.m); this.draw(next, w, h);
       } else if (p.t === 'lut') { let tx = this.cubes.get(p.lut); if (!tx) { tx = gl.createTexture()!; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, tx); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, p.lut.n, p.lut.n, p.lut.n, 0, gl.RGBA, gl.UNSIGNED_BYTE, p.lut.data); this.cubes.set(p.lut, tx); }
         const u = this.use(LUT); this.bind(0, cur.tex, u('src')); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, tx); gl.uniform1i(u('cube'), 1); gl.uniform1f(u('n'), p.lut.n); gl.uniform1f(u('amount'), p.amount); this.draw(next, w, h);

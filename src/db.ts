@@ -5,6 +5,8 @@ interface S extends DBSchema { projects: { key: string; value: Project; indexes:
 const db = openDB<S>('edit-studio', 1, { upgrade(d) { d.createObjectStore('projects', { keyPath: 'id' }).createIndex('updated', 'updated'); d.createObjectStore('assets', { keyPath: 'id' }); } });
 export const putAsset = async (blob: Blob, name = '') => { const id = crypto.randomUUID(); try { await (await db).put('assets', { id, blob, name, at: Date.now() }); } catch (e) { if ((e as Error).name === 'QuotaExceededError') throw new Error('The phone is out of storage space. Free some space and try again.'); throw e; } return id; };
 export const getAsset = async (id: string) => { const a = await (await db).get('assets', id); if (!a) throw new Error('A file used by this project is missing.'); return a.blob; };
+/** For restoring a backup: files keep their names, so projects still find them. */
+export const hasAsset = async (id: string) => !!(await (await db).getKey('assets', id)); export const putAssetAs = async (id: string, blob: Blob, name: string) => { try { await (await db).put('assets', { id, blob, name, at: Date.now() }); } catch (e) { if ((e as Error).name === 'QuotaExceededError') throw new Error('The phone is out of storage space. Free some space and try again.'); throw e; } };
 export const dropAsset = async (id: string) => (await db).delete('assets', id);
 export const saveProject = async (p: Project) => { await (await db).put('projects', p); };
 export const getProject = async (id: string) => (await db).get('projects', id);
