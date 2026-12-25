@@ -1,4 +1,4 @@
-import { create } from 'zustand'; import { persist } from 'zustand/middleware'; import type { Quality } from './engine/ai'; import type { Adjust } from './engine/params'; import { getKey, setKey } from './native';
+import { create } from 'zustand'; import { persist } from 'zustand/middleware'; import { meter, type Quality } from './engine/ai'; import type { Adjust } from './engine/params'; import { getKey, setKey } from './native';
 const month = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}`; };
 /** Things kept for every project: saved looks, imported colour tables and fonts, and brand colours with a logo. */
 export interface SavedLook { id: string; name: string; adjust: Adjust; filter: { id: string; amount: number } } export interface Library { looks: SavedLook[]; luts: { id: string; name: string }[]; fonts: { id: string; name: string; asset: string }[]; brand: { colors: string[]; logo?: { asset: string; w: number; h: number } } }
@@ -10,3 +10,4 @@ export const overCap = (usd: number) => { const s = useSettings.getState(); retu
 export const useKey = create<{ key: string; ready: boolean; load: () => Promise<void>; save: (k: string) => Promise<void> }>((set) => ({ key: '', ready: false, load: async () => { let key = ''; try { key = await getKey(); } catch { /* unreadable after a restore: ask again */ } set({ key, ready: true }); }, save: async (k) => { await setKey(k); set({ key: k }); } }));
 /** Files the library uses. They stay even when no project refers to them. */
 export const libraryAssets = () => { const s = useSettings.getState(); return [...s.luts.map((l) => l.id), ...s.fonts.map((f) => f.asset), ...(s.brand.logo ? [s.brand.logo.asset] : [])]; };
+meter.charge = (usd) => useSettings.getState().charge(usd);
