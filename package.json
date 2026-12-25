@@ -1,6 +1,6 @@
 {
   "name": "edit-studio",
-  "version": "2.3.2",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "sync": "npm run build && cap sync android",
-    "e2e": "vite build && node tests/photo.cjs && node tests/video.cjs && node tests/extra.cjs && node tests/touch.cjs && node tests/objects.cjs && node tests/motion.cjs && node tests/story.cjs && for t in 'studio a' 'studio b' 'studio c' 'studio2 a' 'studio2 b' 'studio2 c' 'studio2 d' 'studio3 a' 'studio3 b' 'studio3 c' 'studio3 d' 'more a' 'more b' 'more c' 'more d' 'reels a' 'reels b' 'reels c'; do set -- $t; node tests/$1.cjs $2 || exit 1; done"
+    "e2e": "vite build && node tests/photo.cjs && node tests/video.cjs && node tests/extra.cjs && node tests/touch.cjs && node tests/objects.cjs && node tests/motion.cjs && node tests/story.cjs && for t in 'studio a' 'studio b' 'studio c' 'studio2 a' 'studio2 b' 'studio2 c' 'studio2 d' 'studio3 a' 'studio3 b' 'studio3 c' 'studio3 d' 'more a' 'more b' 'more c' 'more d' 'reels a' 'reels b' 'reels c' 'creator a' 'creator b' 'creator c' 'creator d'; do set -- $t; node tests/$1.cjs $2 || exit 1; done"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
