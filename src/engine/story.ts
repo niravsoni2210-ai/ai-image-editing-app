@@ -76,7 +76,7 @@ export const ready = (d: Draft) => d.scenes.every((s) => { const n = needs(d, s)
 
 const over = (last: boolean) => (last ? 0 : OVER);
 /** Sets how long a clip stays on screen. Footage that is too short is slowed down rather than frozen. */
-export function setLen(c: Clip, len: number): Clip { if (c.kind === 'image') return { ...c, in: 0, out: clamp(len, 0.5, 60) }; const speed = clamp(c.srcDur / len, 0.5, 1); return { ...c, in: 0, speed, out: Math.min(c.srcDur, len * speed) }; }
+export function setLen(c: Clip, len: number): Clip { if (c.kind === 'image') return { ...c, ramp: undefined, in: 0, out: clamp(len, 0.5, 60) }; const speed = clamp(c.srcDur / len, 0.5, 1); return { ...c, ramp: undefined, in: 0, speed, out: Math.min(c.srcDur, len * speed) }; }
 const pan = (len: number, dir: number) => [{ t: 0, zoom: 1.16, px: -0.06 * dir, py: 0 }, { t: len, zoom: 1.16, px: 0.06 * dir, py: 0 }];
 /** Puts the finished parts on the timeline as ordinary clips, captions and music, all editable. */
 export async function assemble(d: Draft): Promise<VideoDoc> {
@@ -89,7 +89,7 @@ export async function assemble(d: Draft): Promise<VideoDoc> {
 /** Swaps parts of one scene inside a finished video. Titles and stickers after it move here; captions that belong to a clip are moved by `reflow`. */
 export function swapScene(doc: VideoDoc, id: string, q: { scene: Scene; visual?: Clip; voice?: Spoken }): VideoDoc {
   const at = layout(doc).slots.find((s) => s.clip.id === id); if (!at) return doc; const old = at.clip, last = at.i === doc.clips.length - 1, wide = doc.aspect === '16:9'; let c: Clip = { ...old, scene: q.scene };
-  if (q.visual) { const v = q.visual; c = { ...c, asset: v.asset, kind: v.kind, srcDur: v.srcDur, vw: v.vw, vh: v.vh, hasAudio: v.hasAudio, volume: 0, rev: undefined, speed: 1, motion: v.kind === 'video' ? 'none' : old.motion, keys: v.kind === 'video' ? undefined : old.keys }; }
+  if (q.visual) { const v = q.visual; c = { ...c, asset: v.asset, kind: v.kind, srcDur: v.srcDur, vw: v.vw, vh: v.vh, hasAudio: v.hasAudio, volume: 0, rev: undefined, speed: 1, ramp: undefined, steady: undefined, key: undefined, snd: undefined, back: undefined, motion: v.kind === 'video' ? 'none' : old.motion, keys: v.kind === 'video' ? undefined : old.keys }; }
   if (q.voice) c.voice = { asset: q.voice.asset, dur: q.voice.dur, delay: LEAD, volume: old.voice?.volume ?? 1 }; const was = at.end - at.start, tail = last || c.trans.kind === 'none' ? 0 : c.trans.dur; const len = q.voice ? LEAD + q.voice.dur + TAIL + tail : was; c = setLen(c, len); if (c.keys?.length && c.kind === 'image') { const k = len / Math.max(0.1, was); c.keys = c.keys.map((x) => ({ ...x, t: x.t * k })); }
   const next = { ...doc, clips: doc.clips.map((x) => (x.id === id ? c : x)) }, now = layout(next).slots.find((s) => s.clip.id === id)!, shift = (now.end - now.over) - (at.end - at.over), mine = (l: Layer) => !!l.cap && (l.of ? l.of === id : l.start! >= at.start - 0.01 && l.start! < at.end - at.over); if (Math.abs(shift) < 1e-6 && !q.voice) return next;
   const like = doc.layers.find((l) => l.cap), caps = q.voice && like ? q.voice.lines.map((l) => capLayer(l.text, now.start + LEAD + l.start, now.start + LEAD + l.end, wide, like, l.words)).map((l) => ({ ...l, of: id })) : [];

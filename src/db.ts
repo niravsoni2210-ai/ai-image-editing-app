@@ -13,5 +13,7 @@ export const getProject = async (id: string) => (await db).get('projects', id);
 export const listProjects = async () => (await (await db).getAllFromIndex('projects', 'updated')).reverse();
 export async function deleteProject(id: string) { const d = await db; await d.delete('projects', id); await sweep(); }
 export async function duplicateProject(id: string) { const p = await getProject(id); if (!p) return; const n = Date.now(); await saveProject({ ...structuredClone(p), id: crypto.randomUUID(), name: p.name + ' copy', created: n, updated: n }); }
+/** Saves one version at a time, in order. Nothing counts as saved until it has really been written, so a failed save is tried again. */
+export function saveQueue<T>(first: T, write: (d: T) => Promise<void>) { let saved = first, run: Promise<void> = Promise.resolve(); return (d: T, force = false) => (run = run.catch(() => {}).then(async () => { if (d === saved && !force) return; await write(d); saved = d; })); }
 /** Removes files no project refers to (undone AI edits, deleted projects). New files are skipped: their project may still be saving. */
 export async function sweep() { const d = await db, used = new Set([...(await d.getAll('projects')).flatMap((p) => p.assets), ...libraryAssets()]); for (const k of await d.getAllKeys('assets')) if (!used.has(k)) { const a = await d.get('assets', k); if (a && Date.now() - a.at > 600000) await d.delete('assets', k); } }

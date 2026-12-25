@@ -35,15 +35,15 @@ export function composite(base: HTMLCanvasElement, edit: HTMLCanvasElement, p: P
   ex.globalCompositeOperation = 'destination-in'; ex.drawImage(m, 0, 0); x.drawImage(e, p.sx, p.sy); return { out, drift };
 }
 
-export class AiError extends Error { constructor(m: string, public status = 0) { super(m); } }
+export class AiError extends Error { /** paid = Google may have done the work, so it counts towards the monthly limit */ constructor(m: string, public status = 0, public paid = false) { super(m); } }
 export function friendly(status: number, msg: string) {
   if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
   if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
 async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
   for (let i = 0; ; i++) {
-    let r: Response; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
-    catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.'); }
+    let r: Response; const t0 = Date.now(); try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
+    catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.', 0, Date.now() - t0 > 3000); }
     if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
     if ((r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
@@ -59,9 +59,9 @@ export function editPrompt(cmd: string, words: string, i: number, n: number, pad
 }
 export const removePrompt = 'Remove the object or person marked in solid magenta and fill the space with what would naturally be behind it. Keep everything outside the magenta area exactly as it is: do not crop, zoom, shift or reframe. No magenta may remain.';
 /** Counts a request that was stopped part-way too: Google may still bill it, and the monthly limit relies on this total. */
-export const billed = async <T,>(ask: Promise<T>, signal: AbortSignal, pay: (usd: number) => void, usd: number) => { try { return await ask; } catch (e) { if (signal.aborted) pay(usd); throw e; } };
+export const billed = async <T,>(ask: Promise<T>, signal: AbortSignal, pay: (usd: number) => void, usd: number) => { try { return await ask; } catch (e) { const known = e instanceof AiError ? e : null; if (known?.paid || (signal.aborted && !known?.status)) pay(usd); throw e; } };
 export async function editImage(o: { key: string; model: string; quality: Quality; prompt: string; input: HTMLCanvasElement; aspect: string; signal: AbortSignal }) {
-  const data = await toB64(await toBlob(o.input, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
+  const flat = mk(o.input.width, o.input.height), fx = ctx(flat); fx.fillStyle = '#fff'; fx.fillRect(0, 0, flat.width, flat.height); fx.drawImage(o.input, 0, 0); const data = await toB64(await toBlob(flat, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
   const j = await post(`${API}/interactions`, { model: o.model, input: [{ type: 'text', text: o.prompt }, { type: 'image', mime_type: 'image/jpeg', data }], response_format: f }, o.key, o.signal); const im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return decode(b64Blob(im.data, im.mime));
 }
 export async function makeVideo(o: { key: string; prompt: string; image?: HTMLCanvasElement; aspect: '16:9' | '9:16'; seconds: number; signal: AbortSignal; onStatus: (s: string) => void }): Promise<Blob> {
