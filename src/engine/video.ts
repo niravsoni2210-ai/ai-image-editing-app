@@ -10,8 +10,12 @@ export interface Clip { id: string; asset: string; kind: 'video' | 'image'; name
 /** Spoken line that belongs to a clip, so it moves, copies and goes with it. It starts `delay` seconds into the clip and always plays to its end. */
 export interface Voice { asset: string; dur: number; delay: number; volume: number }
 /** What a clip made by the creator was made from, so it can be made again. */
-export interface Scene { say: string; show: string; footage: boolean }
-export interface Story { look: string; voice: string; lang: string; subject: string; ref?: string }
+export interface Scene { say: string; show: string; footage: boolean; lines?: Talk[]; place?: string; people?: string[] } // lines, place and people are for dramas
+/** One line of dialogue. who = an actor's id, or empty for the narrator. */
+export interface Talk { who: string; say: string; feel: string }
+/** An invented character with a fixed face and voice. */
+export interface Actor { id: string; name: string; look: string; voice: string; pic?: { asset: string; for: string } }
+export interface Story { look: string; voice: string; lang: string; subject: string; ref?: string; cast?: Actor[]; res?: '360p' | '720p'; dub?: boolean }
 export interface Music { asset: string; name: string; srcDur: number; offset: number; start: number; volume: number; fade: boolean; duck?: boolean; loop?: boolean; beats?: number[] }
 /** A sound placed freely on the timeline: a recording, an effect, a second song or sound taken from a clip. raw = the file before cleaning or a voice effect. */
 export interface Sound { id: string; asset: string; name: string; kind: 'sound' | 'voice' | 'effect'; srcDur: number; in: number; out: number; start: number; volume: number; fadeIn: number; fadeOut: number; speed?: number; fx?: string; clean?: boolean; raw?: string; off?: number; rawDur?: number } // off = where the treated part begins in the raw file
@@ -52,7 +56,7 @@ export const outputSize = (a: Aspect, short: number): [number, number] => { cons
 export const clipAt = (c: Clip, src: number): Clip => (c.keys?.length ? { ...c, ...valueAt(c.keys, src) } : c);
 /** A clip's file and everything needed to undo what was done to it. */
 const kept = (c?: Pick<Clip, 'asset' | 'snd' | 'rev' | 'smooth'>): (string | undefined)[] => (c ? [c.asset, c.snd?.asset, c.snd?.raw, ...kept(c.rev), ...kept(c.smooth)] : []);
-export const docAssets = (d: VideoDoc) => [...new Set([...d.clips.flatMap(kept).filter((a): a is string => !!a), ...(d.music ? [d.music.asset] : []), ...d.clips.flatMap((c) => (c.voice ? [c.voice.asset] : [])), ...(d.story?.ref ? [d.story.ref] : []), ...d.clips.flatMap((c) => [c.back?.asset, lutOf(c.filter.id)]).filter((a): a is string => !!a), ...(d.sounds || []).flatMap((s) => (s.raw ? [s.asset, s.raw] : [s.asset])), ...layerAssets(d.layers)])];
+export const docAssets = (d: VideoDoc) => [...new Set([...d.clips.flatMap(kept).filter((a): a is string => !!a), ...(d.music ? [d.music.asset] : []), ...d.clips.flatMap((c) => (c.voice ? [c.voice.asset] : [])), ...(d.story?.ref ? [d.story.ref] : []), ...(d.story?.cast || []).flatMap((a) => (a.pic ? [a.pic.asset] : [])), ...d.clips.flatMap((c) => [c.back?.asset, lutOf(c.filter.id)]).filter((a): a is string => !!a), ...(d.sounds || []).flatMap((s) => (s.raw ? [s.asset, s.raw] : [s.asset])), ...layerAssets(d.layers)])];
 /** Loads backdrops, stickers and colour tables, so the first frame drawn is complete. */
 export const preloadDoc = (d: VideoDoc) => preload([...d.layers.filter((l) => l.kind === 'pic').map((l) => l.asset), ...d.clips.map((c) => c.back?.asset)], [...d.clips.map((c) => c.filter.id), ...d.layers.map((l) => l.look?.filter?.id)]);
 

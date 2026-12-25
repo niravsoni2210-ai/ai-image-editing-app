@@ -3,7 +3,7 @@
 AI photo and video editor for Android. React + TypeScript inside Capacitor, with a small Java plugin for gallery saving, sharing, the encrypted API key and files shared from other apps.
 
 - `src/engine/`: rendering, masks, healing, AI requests, video timeline and export
-- `src/engine/story.ts`: idea to video (script, voice, pictures, footage, music, assembly on the timeline)
+- `src/engine/story.ts`: idea to video (script, voice, pictures, footage, music, assembly on the timeline); `formats.ts` holds reels and dramas, `dub.ts` fits a fixed voice to filmed lips
 - `src/ui/`: screens
 - `android/app/src/main/java/com/twishiv/editstudio/`: native plugin
 - `tests/`: unit tests (`npm test`) and phone-size browser tests (`npm run e2e`, needs Playwright and ffmpeg)
@@ -14,9 +14,11 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Video**: trim, split, speed curves, smooth slow motion (new in-between frames), freeze, reverse, steady, 15 effects, 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
 - **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.
 - **Templates**: eight ready videos with words, music and cuts on the beat.
-- **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak.
+- **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak. Longer texts become several clips with one chosen voice throughout.
 - **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out.
 - **Create from an idea**: script, voice, pictures or footage and music, opened in the editor.
+- **Reels**: eight kinds, with a big opening title, fast cuts, word-by-word captions, a built-in tune, post text with hashtags, and suggested ideas.
+- **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
 - **Projects**: autosave, backup and restore, brand kit and own fonts.
 
 Limits: smooth slow motion works on up to 60 seconds of footage at a time, the person cut-out on up to 5 minutes.
