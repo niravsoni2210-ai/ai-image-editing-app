@@ -44,11 +44,16 @@ export function friendly(status: number, msg: string) {
   if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
   if (status === 429 && CAPPED.test(msg)) return 'Google has paused this key because it is close to the monthly spending limit set for it. Raise that limit in Google AI Studio, under Spend, or carry on next month. Everything made so far is kept.'; if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
+/** Seconds Google asks us to wait when too many requests came in one minute, or 0 when it does not say or it is longer than a minute or so (a daily limit). */
+export const waitFor = (m: string) => { const q = /retry (?:in|after) ([\d.]+)\s*(ms|s\b|sec)/i.exec(m), n = q ? Number(q[1]) / (q[2] === 'ms' ? 1000 : 1) : 0; return n > 0 && n <= 70 ? n : 0; };
+const rest = (ms: number, signal: AbortSignal) => new Promise<void>((ok) => { const h = setTimeout(done, ms); function done() { clearTimeout(h); signal.removeEventListener('abort', done); ok(); } signal.addEventListener('abort', done); });
 async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
-  for (let i = 0; ; i++) {
+  let waits = 0; for (let i = 0; ; i++) {
     let r: Response; const t0 = Date.now(); try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
     catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.', 0, Date.now() - t0 > 3000); }
     if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
+    // A refused request is free. Small accounts may only make a few a minute, so wait as long as Google says and go on.
+    const sec = r.status === 429 && !CAPPED.test(m) ? waitFor(m) : 0; if (sec && waits < 12) { waits++; i--; await rest(sec * 1000 + 700, signal); if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); continue; }
     if (!CAPPED.test(m) && (r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
 }
