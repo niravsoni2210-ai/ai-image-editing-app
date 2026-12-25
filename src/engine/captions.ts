@@ -14,9 +14,27 @@ export function toLines(words: Word[], maxChars: number): CapLine[] {
   for (const w of words) { const l = cur[cur.length - 1]; if (l && (w.start - l.end > 0.6 || w.end - cur[0].start > 3.5 || cur.map((q) => q.text).join(' ').length + w.text.length + 1 > maxChars + (/[.!?।…]$/.test(w.text) ? 3 : 0) || /[.!?।…]$/.test(l.text))) flush(); cur.push(w); } flush();
   return out.map((c, i) => { const next = out[i + 1]?.start ?? Infinity; return { ...c, end: Math.max(c.start + 0.1, Math.min(next, Math.max(c.end + 0.25, c.start + 0.7))) }; });
 }
-/** Puts the known script on the timing of what was heard. The words always come from the script, so spelling is right even when the listener misheard. */
+const bare = (t: string) => t.toLowerCase().replace(/[\p{P}\p{S}\s]/gu, '');
+/** How alike two words are, 0 to 1, by the letters that would have to change. */
+export function alike(p: string, q: string): number { const a = bare(p), b = bare(q); if (!a || !b) return 0; let r = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(r[j] + 1, n[j - 1] + 1, r[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); r = n; } return 1 - r[b.length] / Math.max(a.length, b.length); }
+/** Pairs [script word, heard word] that are clearly the same, in order. */
+export function pairs(ws: string[], h: Word[]): [number, number][] {
+  const W = h.length + 1, best = new Float32Array((ws.length + 1) * W), score = (i: number, j: number) => { const s = alike(ws[i], h[j].text); return s >= 0.5 ? s * Math.min(4, bare(ws[i]).length) : 0; };
+  for (let i = ws.length - 1; i >= 0; i--) for (let j = h.length - 1; j >= 0; j--) { const s = score(i, j); best[i * W + j] = Math.max(best[(i + 1) * W + j], best[i * W + j + 1], s ? s + best[(i + 1) * W + j + 1] : 0); }
+  const out: [number, number][] = []; for (let i = 0, j = 0; i < ws.length && j < h.length;) { const v = best[i * W + j], s = score(i, j); if (s && Math.abs(v - s - best[(i + 1) * W + j + 1]) < 1e-3) out.push([i++, j++]); else if (Math.abs(v - best[(i + 1) * W + j]) < 1e-3) i++; else j++; } return out;
+}
+/** Puts the known script on the timing of what was heard. The words always come from the script, so spelling is right even when the listener misheard. Words heard as written keep their exact time; only the ones between them are spread by length. */
 export function alignWords(script: string, heard: Word[], dur: number): Word[] {
-  const ws = script.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean), total = ws.reduce((s, w) => s + w.length, 0); if (!total) return []; const h = heard.length ? heard : [{ text: 'x', start: 0, end: dur }], ht = h.reduce((s, w) => s + w.text.length, 0) || 1;
+  const ws = script.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean), same = ws.length * heard.length > 250000 ? [] : pairs(ws, heard); if (!same.length) return spread(ws, heard, dur);
+  const out: Word[] = []; let i = 0, j = 0; for (const [a, b] of [...same, [ws.length, heard.length] as [number, number]]) {
+    const miss = ws.slice(i, a), extra = heard.slice(j, b), last = out[out.length - 1], next = heard[b]?.start ?? dur;
+    if (miss.length && extra.length) out.push(...spread(miss, extra, dur)); else if (extra.length && last) last.end = Math.max(last.end, extra[extra.length - 1].end);
+    else if (miss.length) { const from = last?.end ?? 0; if (next - from >= 0.08 * miss.length) out.push(...spread(miss, [{ text: 'x', start: from, end: Math.min(next, from + miss.join('').length / 10) }], dur)); else if (last) { out.pop(); out.push(...spread([last.text, ...miss], [{ ...last, text: 'x' }], dur)); } else { const w = heard[b], first = spread([...miss, ws[a]], [{ ...w, text: 'x' }], dur); out.push(...first.slice(0, -1)); heard = heard.map((q, k) => (k === b ? { ...q, start: first[first.length - 1].start } : q)); } }
+    if (a < ws.length) out.push({ text: ws[a], start: heard[b].start, end: heard[b].end }); i = a + 1; j = b + 1;
+  } return out;
+}
+function spread(ws: string[], heard: Word[], dur: number): Word[] {
+  const total = ws.reduce((s, w) => s + w.length, 0); if (!total) return []; const h = heard.length ? heard : [{ text: 'x', start: 0, end: dur }], ht = h.reduce((s, w) => s + w.text.length, 0) || 1;
   const at = (f: number, end: boolean) => { let c = 0; for (const w of h) { const n = c + w.text.length / ht; if (end ? f <= n + 1e-9 : f < n - 1e-9) return w.start + (w.end - w.start) * Math.max(0, Math.min(1, (f - c) / (n - c || 1))); c = n; } return h[h.length - 1].end; };
   let c = 0; return ws.map((text) => { const a = at(c / total, false); c += text.length; return { text, start: a, end: Math.max(a, at(c / total, true)) }; });
 }

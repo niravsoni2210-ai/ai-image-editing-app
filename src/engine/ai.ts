@@ -39,16 +39,17 @@ export function composite(base: HTMLCanvasElement, edit: HTMLCanvasElement, p: P
 }
 
 export class AiError extends Error { /** paid = Google may have done the work, so it counts towards the monthly limit */ constructor(m: string, public status = 0, public paid = false) { super(m); } }
+const CAPPED = /spend(ing)? cap/i;
 export function friendly(status: number, msg: string) {
   if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
-  if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
+  if (status === 429 && CAPPED.test(msg)) return 'Google has paused this key because it is close to the monthly spending limit set for it. Raise that limit in Google AI Studio, under Spend, or carry on next month. Everything made so far is kept.'; if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
 async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
   for (let i = 0; ; i++) {
     let r: Response; const t0 = Date.now(); try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
     catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.', 0, Date.now() - t0 > 3000); }
     if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
-    if ((r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
+    if (!CAPPED.test(m) && (r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
 }
 export function findMedia(n: unknown, type: 'image' | 'video' | 'audio'): { data?: string; uri?: string; mime: string } | null {
