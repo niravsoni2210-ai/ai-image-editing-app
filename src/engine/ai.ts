@@ -2,7 +2,8 @@ import { clamp, ctx, decode, fit, mk, toB64, toBlob } from './canvas';
 import { maskBounds } from './mask';
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const RATIOS: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 1.5], ['3:4', 0.75], ['4:3', 4 / 3], ['4:5', 0.8], ['5:4', 1.25], ['9:16', 9 / 16], ['16:9', 16 / 9]];
-export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.0336, '2K': 0.0504 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.0336, '2K': 0.0336 } }] as const;
+// Google bills each picture plus the model's thinking and any reference picture. Live requests came to 4.0 to 4.8 cents at 1K, not the 3.36 on the price list.
+export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.046, '2K': 0.063 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.046, '2K': 0.046 } }] as const;
 export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07; // Google price list, checked 2026-12-24
 export type Quality = '1K' | '2K';
 export const imagePrice = (m: string, q: Quality) => (IMAGE_MODELS.find((x) => x.id === m) || IMAGE_MODELS[0]).price[q];
@@ -34,31 +35,33 @@ export function composite(base: HTMLCanvasElement, edit: HTMLCanvasElement, p: P
   ex.globalCompositeOperation = 'destination-in'; ex.drawImage(m, 0, 0); x.drawImage(e, p.sx, p.sy); return { out, drift };
 }
 
-export class AiError extends Error { constructor(m: string, public status = 0) { super(m); } }
+export class AiError extends Error { /** paid = Google may have done the work, so it counts towards the monthly limit */ constructor(m: string, public status = 0, public paid = false) { super(m); } }
 export function friendly(status: number, msg: string) {
   if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
   if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
 async function post(url: string, body: unknown, key: string, signal: AbortSignal) {
   for (let i = 0; ; i++) {
-    let r: Response; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
-    catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.'); }
+    let r: Response; const t0 = Date.now(); try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal }); }
+    catch (e) { if (signal.aborted) throw e; throw new AiError('Could not reach the AI service. Check your internet connection.', 0, Date.now() - t0 > 3000); }
     if (r.ok) return r.json(); const j = await r.json().catch(() => null), m = (Array.isArray(j) ? j[0] : j)?.error?.message || '';
     if ((r.status === 429 || r.status === 503) && i < 2) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i)); if (!signal.aborted) continue; } throw new AiError(friendly(r.status, m), r.status);
   }
 }
-export function findMedia(n: unknown, type: 'image' | 'video'): { data?: string; uri?: string; mime: string } | null {
-  const steps = (n as { steps?: { type: string; content?: Record<string, string>[] }[] })?.steps || []; for (const s of [...steps].reverse()) if (s.type === 'model_output') for (const c of [...(s.content || [])].reverse()) if (c.type === type && (c.data || c.uri)) return { data: c.data, uri: c.uri, mime: c.mime_type || (type === 'image' ? 'image/png' : 'video/mp4') }; return null;
+export function findMedia(n: unknown, type: 'image' | 'video' | 'audio'): { data?: string; uri?: string; mime: string } | null {
+  const steps = (n as { steps?: { type: string; content?: Record<string, string>[] }[] })?.steps || []; for (const s of [...steps].reverse()) if (s.type === 'model_output') for (const c of [...(s.content || [])].reverse()) if (c.type === type && (c.data || c.uri)) return { data: c.data, uri: c.uri, mime: c.mime_type || (type === 'image' ? 'image/png' : type === 'audio' ? 'audio/wav' : 'video/mp4') }; return null;
 }
 const refusal = (j: unknown) => { const t = ((j as { steps?: { type: string; content?: { text?: string }[] }[] })?.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join(' ').trim(); return t ? `The AI declined: ${t.slice(0, 220)}` : 'The AI returned nothing. Its safety filter may have blocked this request; try different wording.'; };
 const b64Blob = (s: string, type: string) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type }); };
 
 export function editPrompt(cmd: string, words: string, i: number, n: number, padded: boolean) {
-  return `Edit this photo according to this instruction: "${cmd}".\n${words ? `Change only the ${words}. ` : ''}Keep everything else exactly as it is: identity and face of anyone shown, pose, framing, background, lighting and colours. Do not crop, zoom, shift or reframe; the result must line up exactly with the input photo. Match the photo's grain and sharpness and keep it photorealistic.${padded ? ' The blurred border is padding: leave it as it is.' : ''}${n > 1 ? ` This is option ${i + 1} of ${n}: give a distinct, plausible interpretation.` : ''}`;
+  return `Edit this photo according to this instruction: "${cmd}".\n${words ? `Change only the ${words}. ` : ''}Keep everything else exactly as it is: identity and face of anyone shown, pose, framing, ${/background/.test(words) ? '' : 'background, '}lighting and colours. Do not crop, zoom, shift or reframe; the result must line up exactly with the input photo. Match the photo's grain and sharpness and keep it photorealistic.${padded ? ' The blurred border is padding: leave it as it is.' : ''}${n > 1 ? ` This is option ${i + 1} of ${n}: give a distinct, plausible interpretation.` : ''}`;
 }
 export const removePrompt = 'Remove the object or person marked in solid magenta and fill the space with what would naturally be behind it. Keep everything outside the magenta area exactly as it is: do not crop, zoom, shift or reframe. No magenta may remain.';
+/** Counts a request that was stopped part-way too: Google may still bill it, and the monthly limit relies on this total. */
+export const billed = async <T,>(ask: Promise<T>, signal: AbortSignal, pay: (usd: number) => void, usd: number) => { try { return await ask; } catch (e) { const known = e instanceof AiError ? e : null; if (known?.paid || (signal.aborted && !known?.status)) pay(usd); throw e; } };
 export async function editImage(o: { key: string; model: string; quality: Quality; prompt: string; input: HTMLCanvasElement; aspect: string; signal: AbortSignal }) {
-  const data = await toB64(await toBlob(o.input, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
+  const flat = mk(o.input.width, o.input.height), fx = ctx(flat); fx.fillStyle = '#fff'; fx.fillRect(0, 0, flat.width, flat.height); fx.drawImage(o.input, 0, 0); const data = await toB64(await toBlob(flat, 'image/jpeg', 0.94)); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
   const j = await post(`${API}/interactions`, { model: o.model, input: [{ type: 'text', text: o.prompt }, { type: 'image', mime_type: 'image/jpeg', data }], response_format: f }, o.key, o.signal); const im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return decode(b64Blob(im.data, im.mime));
 }
 export async function makeVideo(o: { key: string; prompt: string; image?: HTMLCanvasElement; aspect: '16:9' | '9:16'; seconds: number; signal: AbortSignal; onStatus: (s: string) => void }): Promise<Blob> {
@@ -79,4 +82,22 @@ export function findWords(j: unknown): Word[] {
 export const transcribe = async (key: string, wavB64: string, signal: AbortSignal) => findWords(await post(`${API}/interactions`, { model: 'gemini-transcribe-1', input: [{ type: 'audio', data: wavB64, mime_type: 'audio/wav' }], generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim', timestamp_granularities: ['word'] } } } }, key, signal));
 /** Free request that only asks whether this key may use a model. */
 export async function checkKey(key: string, model: string) { let r: Response; try { r = await fetch(`${API}/models/${model}`, { headers: { 'x-goog-api-key': key } }); } catch { throw new AiError('Could not reach the AI service. Check your internet connection.'); } if (r.ok) return; const j = await r.json().catch(() => null); throw new AiError(friendly(r.status, (Array.isArray(j) ? j[0] : j)?.error?.message || ''), r.status); }
+// Creator. Prices from Google's list, checked 2026-12-24. Voice and script use the rates that start on 1 January 2027, the higher ones.
+export const SCRIPT_MODEL = 'gemini-3.8-flash', VOICE_MODEL = 'gemini-3.8-flash-tts', MUSIC_MODEL = 'lyria-4', SCRIPT_PRICE = 0.015, VOICE_PRICE_PER_SEC = 0.00045, MUSIC_PRICE = 0.1;
+export const findText = (j: unknown) => ((j as { steps?: { type: string; content?: { type?: string; text?: string }[] }[] })?.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join('').trim();
+/** Asks for an answer in a fixed shape. The answer is still checked by the caller. */
+export async function askJson(key: string, prompt: string, schema: unknown, signal: AbortSignal): Promise<unknown> {
+  const j = await post(`${API}/interactions`, { model: SCRIPT_MODEL, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema } }, key, signal), t = findText(j), a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new AiError(refusal(j)); try { return JSON.parse(t.slice(a, b + 1)); } catch { throw new AiError('The AI’s script was cut off. Try again, or choose a shorter video.'); }
+}
+/** Reads text aloud exactly as written. */
+export async function speak(key: string, text: string, voice: string, signal: AbortSignal): Promise<Blob> {
+  const j = await post(`${API}/interactions`, { model: VOICE_MODEL, input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: 'natural, engaging narrator of a short video' }] }] }], response_format: { type: 'audio', mime_type: 'audio/wav' }, generation_config: { speech_config: [{ voice }] } }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, 'audio/wav');
+}
+export async function compose(key: string, mood: string, seconds: number, signal: AbortSignal): Promise<Blob> {
+  const j = await post(`${API}/interactions`, { model: MUSIC_MODEL, input: `Create a ${Math.max(45, Math.round(seconds))}-second background track for a short narrated video. Mood: ${mood}. Instrumental only, no vocals, no speech. Steady level throughout, with room for a narrator's voice.` }, key, signal), a = findMedia(j, 'audio'); if (!a?.data) throw new AiError(refusal(j)); return b64Blob(a.data, a.mime === 'audio/wav' && !a.data.startsWith('UklGR') ? 'audio/mpeg' : a.mime);
+}
+export async function drawPicture(o: { key: string; model: string; quality: Quality; prompt: string; aspect: string; ref?: Blob; signal: AbortSignal }): Promise<Blob> {
+  const input: unknown[] = [{ type: 'text', text: o.prompt }]; if (o.ref) input.push({ type: 'image', mime_type: 'image/jpeg', data: await toB64(await toBlob(await decode(o.ref, 1024), 'image/jpeg', 0.9)) }); const f: Record<string, string> = { type: 'image', mime_type: 'image/jpeg', aspect_ratio: o.aspect }; if (o.quality !== '1K') f.image_size = o.quality;
+  const j = await post(`${API}/interactions`, { model: o.model, input, response_format: f }, o.key, o.signal), im = findMedia(j, 'image'); if (!im?.data) throw new AiError(refusal(j)); return toBlob(await decode(b64Blob(im.data, im.mime)), 'image/jpeg', 0.95);
+}
 export { maskBounds };

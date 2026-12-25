@@ -1,4 +1,4 @@
-import { Adjust, curveLut, hexRgb } from './params';
+import { Adjust, curveLut, hexRgb } from './params'; import type { Lut } from './media';
 
 const VS = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv=p*.5+.5; gl_Position=vec4(p,0.,1.); }`;
@@ -17,7 +17,7 @@ void main(){ vec4 c=texture(src,uv); float m=texture(mask,uv).a;
  else if(mode==1) o=vec4(mix(c.rgb,color,m),mix(c.a,1.,m)); else o=vec4(c.rgb,c.a*(1.-m)); }`;
 const ADJ = `${HEAD}
 uniform sampler2D mask, blurFine, blurWide, lut; uniform float useMask, amount; uniform vec2 px;
-uniform float exposure,contrast,highlights,shadows,whites,blacks,temp,tint,saturation,vibrance,clarity,sharpen,smoothA,fade,vignette,grain;
+uniform float exposure,contrast,highlights,shadows,whites,blacks,temp,tint,saturation,vibrance,clarity,sharpen,smoothA,fade,vignette,grain,dehaze,denoise,glow,halation;
 uniform float hsl[24]; uniform vec4 shT, hiT, rec; uniform vec4 vig; uniform float useHsl;
 const vec3 L=vec3(.2126,.7152,.0722);
 vec3 rgb2hsl(vec3 c){ float a=max(c.r,max(c.g,c.b)),b=min(c.r,min(c.g,c.b)),l=(a+b)*.5,d=a-b; if(d<1e-5) return vec3(0.,0.,l);
@@ -28,9 +28,11 @@ float lum(vec3 c){ return dot(c,L); }
 float rnd(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
  vec4 s=texture(src,uv); vec3 c=s.rgb;
+ if(denoise>0.){ vec3 b=texture(blurFine,uv).rgb,d=c-b; c=mix(c,b,denoise*exp(-dot(d,d)*(700.-450.*denoise))); }
  if(smoothA>0.){ vec3 b=texture(blurFine,uv).rgb,d=c-b; c=mix(c,b,smoothA*.85*exp(-dot(d,d)*90.)); }
  if(sharpen>0.){ vec3 n=(texture(src,uv+vec2(px.x,0.)).rgb+texture(src,uv-vec2(px.x,0.)).rgb+texture(src,uv+vec2(0.,px.y)).rgb+texture(src,uv-vec2(0.,px.y)).rgb)*.25; c+=(s.rgb-n)*sharpen*1.6; }
  if(clarity!=0.){ float l=lum(c); c+=(l-lum(texture(blurWide,uv).rgb))*clarity*.7*(1.-pow(abs(2.*l-1.),2.)); }
+ if(dehaze!=0.){ vec3 w=texture(blurWide,uv).rgb; float k=dehaze*.75*min(w.r,min(w.g,w.b)); c=(c-k)/(1.-k); }
  c=max(c,0.);
  if(exposure!=0.||temp!=0.||tint!=0.){ vec3 n=pow(c,vec3(2.2))*exp2(exposure*1.8); vec3 g=vec3(1.+.42*temp+.12*tint,1.-.22*tint,1.-.42*temp+.12*tint); n*=g/dot(g,L); c=pow(max(n,0.),vec3(1./2.2)); }
  float l=clamp(lum(c),0.,1.);
@@ -44,24 +46,65 @@ void main(){
  l=lum(c); float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b)); c=mix(vec3(l),c,max(0.,1.+saturation+vibrance*(1.-(mx-mn))*.9)); c=clamp(c,0.,1.);
  l=lum(c); c=mix(c,c+(shT.rgb-lum(shT.rgb))*(1.-l)*(1.-l),shT.a); c=mix(c,c+(hiT.rgb-lum(hiT.rgb))*l*l,hiT.a);
  if(rec.a>0.){ l=lum(clamp(c,0.,1.)); float t=max(lum(rec.rgb),.03); float nl=mix(l,clamp(l*(.55+t*1.5)+t*.10,0.,1.),.85); vec3 k=rec.rgb/t*nl; float e=max(k.r,max(k.g,k.b)); if(e>1.) k=nl+(k-nl)*(1.-nl)/(e-nl); c=mix(c,k,rec.a); }
+ if(glow>0.||halation>0.){ vec3 w=texture(blurWide,uv).rgb,g=max(w-.45,0.)*1.5*glow+vec3(1.,.32,.12)*max(lum(w)-.5,0.)*1.7*halation; c=1.-(1.-clamp(c,0.,1.))*(1.-clamp(g,0.,1.)); }
  c=mix(c,c*.82+.13,fade);
  if(vignette!=0.){ vec2 q=(uv-vig.xy)/vig.zw; float v=smoothstep(.35,1.5,length(q)); c=vignette<0.?c*(1.+vignette*v*.95):mix(c,vec3(1.),vignette*v*.8); }
  if(grain>0.){ vec2 g=floor(uv/px*.75); c+=(rnd(g)-.5)*grain*.28*(1.-abs(lum(c)-.5)); }
  float m=amount*(useMask>.5?texture(mask,uv).a:1.); o=vec4(mix(s.rgb,clamp(c,0.,1.),m),s.a); }`;
 
+/** Moving and still effects. The same shader serves photos, clips and export. */
+export const EFFECTS: { id: string; name: string }[] = [{ id: 'glitch', name: 'Glitch' }, { id: 'split', name: 'Colour split' }, { id: 'tape', name: 'Old tape' }, { id: 'film', name: 'Old film' }, { id: 'shake', name: 'Shake' }, { id: 'pulse', name: 'Pulse' }, { id: 'pixel', name: 'Pixels' }, { id: 'dream', name: 'Dream blur' }, { id: 'mirror', name: 'Mirror' }, { id: 'kaleido', name: 'Kaleidoscope' }, { id: 'wave', name: 'Wave' }, { id: 'dots', name: 'Print dots' }, { id: 'sketch', name: 'Sketch' }, { id: 'duo', name: 'Two colours' }, { id: 'flash', name: 'Flash' }];
+const FX_IDS = EFFECTS.map((e) => e.id);
+const FX = `${HEAD} uniform int mode; uniform float k,time; uniform vec2 size;
+float h1(float n){ return fract(sin(n*12.9898)*43758.5453); } float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float lm(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); } vec4 T(vec2 q){ return texture(src,q); }
+vec2 mir(vec2 q){ return 1.-abs(1.-mod(q,2.)); }
+void main(){ vec2 q=uv; vec4 b=T(uv); vec3 c=b.rgb; vec2 px=1./size; float asp=size.x/size.y; float st=floor(time*12.);
+ if(mode==0){ float row=floor(uv.y*18.),on=step(.72,h1(row+st*7.)); float dx=(h1(row*3.+st)-.5)*.16*k*on; float s=.012*k*(.4+h1(st)); c=vec3(T(vec2(uv.x+dx+s,uv.y)).r,T(vec2(uv.x+dx,uv.y)).g,T(vec2(uv.x+dx-s,uv.y)).b); }
+ else if(mode==1){ vec2 s=(uv-.5)*.06*k+vec2(.006*k,0.); c=vec3(T(uv+s).r,c.g,T(uv-s).b); }
+ else if(mode==2){ float j=(h1(floor(uv.y*size.y/3.)+st)-.5)*.006*k; float band=smoothstep(.06,0.,abs(uv.y-fract(time*.13)))*k; q.x+=j+band*.03; float s=.004*k; c=vec3(T(q+vec2(s,0.)).r,T(q).g,T(q-vec2(s,0.)).b); c=mix(c,vec3(lm(c)),.25*k); c*=1.-.16*k*step(.5,fract(uv.y*size.y/4.)); c+=(h2(floor(uv*size/2.)+st)-.5)*.16*k; }
+ else if(mode==3){ q+=vec2(h1(st)-.5,h1(st+3.)-.5)*.006*k; c=T(q).rgb; vec3 s=vec3(lm(c))*vec3(1.08,.96,.78); c=mix(c,s,.85*k); c*=1.-.10*k*h1(st+9.); c+=(h2(floor(uv*size/2.)+st)-.5)*.2*k; float ln=step(.9965,h1(floor(uv.x*300.)+floor(time*4.))); c+=ln*.35*k; float v=length((uv-.5)*1.5); c*=1.-k*.6*smoothstep(.6,1.2,v); }
+ else if(mode==4){ q=(uv-.5)/(1.+.07*k)+.5+vec2(sin(time*37.)+sin(time*61.),cos(time*43.)+sin(time*53.))*.012*k; c=T(q).rgb; }
+ else if(mode==5){ float p=pow(abs(sin(time*3.14159*1.5)),6.); q=(uv-.5)/(1.+.14*k*p)+.5; c=T(q).rgb; }
+ else if(mode==6){ float n=mix(220.,28.,k); vec2 g=vec2(n*min(1.,asp),n*min(1.,asp)/asp); c=T((floor(uv*g)+.5)/g).rgb; }
+ else if(mode==7){ vec3 s=vec3(0.); float w=0.; for(int i=0;i<24;i++){ float a=float(i)*2.39996,r=sqrt(float(i)/24.)*.035; vec3 t=T(uv+vec2(cos(a)/asp,sin(a))*r).rgb; s+=t; w+=1.; } s/=w; c=mix(c,1.-(1.-c)*(1.-s*.75),k); c=mix(c,s,.35*k); }
+ else if(mode==8){ q.x=.5-abs(uv.x-.5); c=mix(c,T(q).rgb,step(.001,k)); }
+ else if(mode==9){ vec2 p=(uv-.5)*vec2(asp,1.); float a=atan(p.y,p.x)+time*.15,r=length(p),n=3.14159/ (3.+floor(k*4.)); a=abs(mod(a,2.*n)-n); q=mir(vec2(cos(a)/asp,sin(a))*r+.5); c=T(q).rgb; }
+ else if(mode==10){ q+=vec2(sin(uv.y*18.+time*4.),cos(uv.x*14.+time*3.))*.014*k; c=T(mir(q)).rgb; }
+ else if(mode==11){ float n=mix(160.,60.,k); vec2 g=vec2(uv.x*asp,uv.y)*n; g=mat2(.866,.5,-.5,.866)*g; vec2 f=fract(g)-.5; float r=sqrt(1.-lm(c))*.72; float d=smoothstep(r,r-.14,length(f)); c=mix(c,mix(vec3(.97,.95,.9),c*.45,d),min(1.,k*1.6)); }
+ else if(mode==12){ vec2 p=px*max(1.,size.y/900.); float gx=lm(T(uv+vec2(p.x,0.)).rgb)-lm(T(uv-vec2(p.x,0.)).rgb),gy=lm(T(uv+vec2(0.,p.y)).rgb)-lm(T(uv-vec2(0.,p.y)).rgb); float e=clamp(length(vec2(gx,gy))*4.,0.,1.); c=mix(c,vec3(.98)-e*vec3(.9,.88,.82),k); }
+ else if(mode==13){ float l=smoothstep(.05,.95,lm(c)); c=mix(c,mix(vec3(.16,.08,.36),vec3(1.,.72,.42),l),k); }
+ else if(mode==14){ float p=pow(max(0.,1.-fract(time*1.5)*3.),2.); c=mix(c,vec3(1.),p*k); }
+ o=vec4(clamp(c,0.,1.),mode==4||mode==5||mode==9||mode==10?T(clamp(q,0.,1.)).a:b.a); }`;
+// Green screen: distance in colour only, so shadows on the screen still go. Leftover screen colour on edges is pulled back to neutral.
+const KEY = `${HEAD} uniform vec3 key; uniform float range,soft;
+vec2 cc(vec3 c){ float y=dot(c,vec3(.299,.587,.114)); return vec2(c.b-y,c.r-y)*vec2(.564,.713); }
+void main(){ vec4 c=texture(src,uv); float d=distance(cc(c.rgb),cc(key)); float a=smoothstep(range,range+soft+.001,d); vec3 r=c.rgb;
+ if(key.g>key.r&&key.g>key.b) r.g=min(r.g,mix(max(r.r,r.b),r.g,smoothstep(range+soft,range+soft+.25,d))); else if(key.b>key.r&&key.b>key.g) r.b=min(r.b,mix(max(r.r,r.g),r.b,smoothstep(range+soft,range+soft+.25,d)));
+ o=vec4(r,c.a*a); }`;
+const LUT = `${HEAD} uniform highp sampler3D cube; uniform float n,amount; void main(){ vec4 c=texture(src,uv); o=vec4(mix(c.rgb,texture(cube,clamp(c.rgb,0.,1.)*(n-1.)/n+.5/n).rgb,amount),c.a); }`;
+const WARP = `${HEAD} uniform mat3 m; void main(){ vec3 p=m*vec3(uv,1.); vec2 q=p.xy/p.z; o=texture(src,clamp(q,0.,1.)); }`;
+
+const MESH = `${HEAD} uniform sampler2D mesh; void main(){ vec2 d=texture(mesh,vec2(uv.x,1.-uv.y)).rg; o=texture(src,clamp(uv+vec2(d.x,-d.y),0.,1.)); }`;
+
 export type Pass =
   | { t: 'adjust'; a: Adjust; amount?: number; mask?: HTMLCanvasElement; vig?: [number, number, number, number] }
+  | { t: 'fx'; id: string; amount: number; time: number }
+  | { t: 'key'; color: string; range: number; soft: number }
+  | { t: 'lut'; lut: Lut; amount: number }
+  | { t: 'warp'; m: number[] }
+  | { t: 'mesh'; w: number; h: number; d: Float32Array }
   | { t: 'bg'; mode: 'blur' | 'color' | 'clear'; amount: number; color: string; mask: HTMLCanvasElement };
 type Tex = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 
 export class Renderer {
   canvas = document.createElement('canvas'); private gl!: WebGL2RenderingContext; private progs = new Map<string, { p: WebGLProgram; u: Map<string, WebGLUniformLocation | null> }>();
-  private pool: Tex[] = []; private half = false; private lost = false; maxSize = 4096;
+  private pool: Tex[] = []; private cubes = new Map<Lut, WebGLTexture>(); private half = false; private lost = false; maxSize = 4096;
   constructor() { this.init(); this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); }
   private init() {
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('This device does not support WebGL 2, which the editor needs.');
-    this.gl = gl; this.progs.clear(); this.pool = []; this.lost = false;
+    this.gl = gl; this.progs.clear(); this.pool = []; this.cubes.clear(); this.lost = false;
     this.half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     this.maxSize = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -118,17 +161,23 @@ export class Renderer {
     for (const p of passes) {
       const next = this.target(w, h);
       if (p.t === 'adjust') {
-        const a = p.a, sm = a.smooth > 0 ? this.blur(cur.tex, w, h, 1024, 3.2) : null, wide = a.clarity !== 0 ? this.blur(cur.tex, w, h, 256, 4) : null;
+        const a = p.a, sm = a.smooth > 0 || a.denoise > 0 ? this.blur(cur.tex, w, h, 1024, 3.2) : null, wide = a.clarity !== 0 || a.dehaze || a.glow > 0 || a.halation > 0 ? this.blur(cur.tex, w, h, 256, 4) : null;
         const lutT = this.bare(gl.LINEAR); temp.push(lutT); const d = new Uint8Array(1024), m = curveLut(a.curves.rgb), ch = [curveLut(a.curves.r), curveLut(a.curves.g), curveLut(a.curves.b)];
         for (let i = 0; i < 256; i++) { for (let k = 0; k < 3; k++) d[i * 4 + k] = m[ch[k][i]]; d[i * 4 + 3] = 255; }
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
         const mt = p.mask ? up(p.mask) : cur.tex; const u = this.use(ADJ);
         this.bind(0, cur.tex, u('src')); this.bind(1, mt, u('mask')); this.bind(2, (sm || cur).tex, u('blurFine')); this.bind(3, (wide || cur).tex, u('blurWide')); this.bind(4, lutT, u('lut'));
         gl.uniform1f(u('useMask'), p.mask ? 1 : 0); gl.uniform1f(u('amount'), p.amount ?? 1); const st = Math.max(1, Math.max(w, h) / 2048); gl.uniform2f(u('px'), st / w, st / h);
-        for (const k of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'saturation', 'vibrance', 'clarity', 'sharpen', 'fade', 'vignette', 'grain'] as const) gl.uniform1f(u(k), a[k] / 100);
+        for (const k of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'saturation', 'vibrance', 'clarity', 'sharpen', 'fade', 'vignette', 'grain', 'dehaze', 'denoise', 'glow', 'halation'] as const) gl.uniform1f(u(k), (a[k] || 0) / 100);
         gl.uniform1f(u('smoothA'), a.smooth / 100); gl.uniform1fv(u('hsl'), a.hsl.map((v) => v / 100)); gl.uniform1f(u('useHsl'), a.hsl.some((v) => v) ? 1 : 0);
         for (const [n, v] of [['shT', a.shadowTint], ['hiT', a.highlightTint], ['rec', a.recolor]] as const) gl.uniform4f(u(n), ...hexRgb(v[0]), v[1] / 100);
         gl.uniform4f(u('vig'), ...(p.vig || [0.5, 0.5, 0.5, 0.5])); this.draw(next, w, h); if (sm) this.free(sm); if (wide) this.free(wide);
+      } else if (p.t === 'fx') { const u = this.use(FX); this.bind(0, cur.tex, u('src')); gl.uniform1i(u('mode'), FX_IDS.indexOf(p.id)); gl.uniform1f(u('k'), p.amount); gl.uniform1f(u('time'), p.time); gl.uniform2f(u('size'), w, h); this.draw(next, w, h);
+      } else if (p.t === 'key') { const u = this.use(KEY); this.bind(0, cur.tex, u('src')); gl.uniform3f(u('key'), ...hexRgb(p.color)); gl.uniform1f(u('range'), p.range); gl.uniform1f(u('soft'), p.soft); this.draw(next, w, h);
+      } else if (p.t === 'mesh') { const t = this.bare(gl.LINEAR); temp.push(t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, p.w, p.h, 0, gl.RGBA, gl.FLOAT, p.d); const u = this.use(MESH); this.bind(0, cur.tex, u('src')); this.bind(1, t, u('mesh')); this.draw(next, w, h);
+      } else if (p.t === 'warp') { const u = this.use(WARP); this.bind(0, cur.tex, u('src')); gl.uniformMatrix3fv(u('m'), false, p.m); this.draw(next, w, h);
+      } else if (p.t === 'lut') { let tx = this.cubes.get(p.lut); if (!tx) { tx = gl.createTexture()!; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, tx); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, p.lut.n, p.lut.n, p.lut.n, 0, gl.RGBA, gl.UNSIGNED_BYTE, p.lut.data); this.cubes.set(p.lut, tx); }
+        const u = this.use(LUT); this.bind(0, cur.tex, u('src')); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, tx); gl.uniform1i(u('cube'), 1); gl.uniform1f(u('n'), p.lut.n); gl.uniform1f(u('amount'), p.amount); this.draw(next, w, h);
       } else {
         const mt = up(p.mask), bl = p.mode === 'blur' ? this.blur(cur.tex, w, h, 512, 2 + p.amount * 0.12, mt) : null; const u = this.use(BG);
         this.bind(0, cur.tex, u('src')); this.bind(1, mt, u('mask')); this.bind(2, (bl || cur).tex, u('blurT')); gl.uniform1i(u('mode'), { blur: 0, color: 1, clear: 2 }[p.mode]);
