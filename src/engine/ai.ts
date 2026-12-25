@@ -4,6 +4,8 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 const RATIOS: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 1.5], ['3:4', 0.75], ['4:3', 4 / 3], ['4:5', 0.8], ['5:4', 1.25], ['9:16', 9 / 16], ['16:9', 16 / 9]];
 // Google bills each picture plus the model's thinking and any reference picture. Live requests came to 4.0 to 4.8 cents at 1K, not the 3.36 on the price list.
 export const IMAGE_MODELS = [{ id: 'gemini-nano-banana-2.1', label: 'Best quality', price: { '1K': 0.046, '2K': 0.063 } }, { id: 'gemini-3.1-flash-lite-image', label: 'Fastest', price: { '1K': 0.046, '2K': 0.046 } }] as const;
+/** Changing the whole look of a photo always uses the stronger model: the fast one hardly changes it. */
+export const STYLE_MODEL = IMAGE_MODELS[0].id;
 export const VIDEO_MODEL = 'gemini-omni-1.2-flash', VIDEO_PRICE_PER_SEC = 0.07, DRAFT_PRICE_PER_SEC = 0.0232; // Google price list, checked 2026-12-24 and 2026-12-25 (360p)
 export type Res = '360p' | '720p'; export const filmPrice = (r?: Res) => (r === '360p' ? DRAFT_PRICE_PER_SEC : VIDEO_PRICE_PER_SEC);
 export type Quality = '1K' | '2K';

@@ -21,11 +21,17 @@ export function byLine(words: Word[], lines: string[]): Word[][] { let k = 0; re
 /** The listener often lets a word last until the next one starts, pause included. This ends each word where the voice really stops. */
 export const tighten = (ws: Word[], parts: [number, number][]): Word[] => ws.map((w) => { const p = parts.find((q) => q[1] > w.start + 0.02 && q[0] < w.end); if (!p) return w; const start = Math.max(w.start, p[0]); return { ...w, start, end: Math.max(start + 0.05, Math.min(w.end, p[1])) }; });
 export const talkParts = (x: Float32Array, rate: number) => speechParts(x, rate, 0.25, 0.03);
+/** Whether what was heard is about as long as the script. If not, the listener did not follow the language and its words are no guide. */
+export const usable = (heard: Word[], script: string) => { const n = heard.reduce((s, w) => s + w.text.length, 0) / Math.max(1, script.replace(/\s+/g, '').length); return n > 0.5 && n < 2; };
+/** Without usable words, the script is spread over the stretches in which somebody talks. */
+export const byParts = (parts: [number, number][], span: Word[]): Word[] => (parts.length ? parts.map(([start, end]) => ({ text: 'x'.repeat(Math.max(1, Math.round((end - start) * 13))), start, end })) : span);
+/** The same voice, a little faster, at the same pitch. */
+export async function pace(v: Spoken, rate: number): Promise<Spoken> { let given = false; const src = await readSound(v.asset, 0, v.dur), st = new Stretcher(rate, async () => { if (given) return null; given = true; return src; }), dur = v.dur / rate, [p] = await st.pull(Math.round(dur * RATE)); return { ...v, asset: await putAsset(wav(p, RATE), 'Voice'), dur, lines: v.lines.map((l) => ({ ...l, start: l.start / rate, end: l.end / rate, words: l.words?.map(([a, b]): [number, number] => [a / rate, b / rate]) })), cut: v.cut?.map((c) => c.map((w) => ({ ...w, start: w.start / rate, end: w.end / rate }))) }; }
 /** Null when nobody can be heard in the film; the recording is then simply laid over it. */
 export async function dubFilm(film: string, dur: number, v: Spoken, key: string, signal: AbortSignal, maxChars = 24): Promise<Spoken | null> {
   if (!v.cut?.length) return null; const low = (await readSound(film, 0, dur, 16000))[0], parts = speechParts(low, 16000); let top = 0; for (const q of low) top = Math.max(top, Math.abs(q)); if (top < 0.01 || !parts.length) return null; const lines = v.cut.map((c) => c.map((w) => w.text).join(' '));
   const heard = await transcribe(key, await toB64(wav(low, 16000)), signal).catch((e) => { if (signal.aborted) throw e; return []; }), span = [{ text: 'x', start: parts[0][0], end: parts[parts.length - 1][1] }];
-  const rec = (await readSound(v.asset, 0, v.dur))[0], { pcm, words } = await lay(rec, v.cut, byLine(alignWords(lines.join(' '), heard.length ? tighten(heard, talkParts(low, 16000)) : span, dur), lines), dur), said = words.flat(); if (!said.length) return null; const end = Math.min(dur, said[said.length - 1].end + 0.15);
+  const rec = (await readSound(v.asset, 0, v.dur))[0], { pcm, words } = await lay(rec, v.cut, byLine(alignWords(lines.join(' '), usable(heard, lines.join(' ')) ? tighten(heard, talkParts(low, 16000)) : byParts(talkParts(low, 16000), span), dur), lines), dur), said = words.flat(); if (!said.length) return null; const end = Math.min(dur, said[said.length - 1].end + 0.15);
   return { asset: await putAsset(wav(pcm.subarray(0, Math.round(end * RATE)), RATE), 'Voice'), dur: end, delay: 0, cut: words, lines: words.flatMap((w) => toLines(w, maxChars)).map((l) => ({ ...l, end: Math.min(l.end, dur) })), for: v.for };
 }
 /** Sound of a recorded line as plain numbers, without the silence at its ends. */

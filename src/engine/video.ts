@@ -15,7 +15,7 @@ export interface Scene { say: string; show: string; footage: boolean; lines?: Ta
 export interface Talk { who: string; say: string; feel: string }
 /** An invented character with a fixed face and voice. */
 export interface Actor { id: string; name: string; look: string; voice: string; pic?: { asset: string; for: string } }
-export interface Story { look: string; voice: string; lang: string; subject: string; ref?: string; cast?: Actor[]; res?: '360p' | '720p'; dub?: boolean }
+export interface Story { look: string; voice: string; lang: string; subject: string; ref?: string; cast?: Actor[]; res?: '360p' | '720p'; dub?: boolean; pace?: number }
 export interface Music { asset: string; name: string; srcDur: number; offset: number; start: number; volume: number; fade: boolean; duck?: boolean; loop?: boolean; beats?: number[] }
 /** A sound placed freely on the timeline: a recording, an effect, a second song or sound taken from a clip. raw = the file before cleaning or a voice effect. */
 export interface Sound { id: string; asset: string; name: string; kind: 'sound' | 'voice' | 'effect'; srcDur: number; in: number; out: number; start: number; volume: number; fadeIn: number; fadeOut: number; speed?: number; fx?: string; clean?: boolean; raw?: string; off?: number; rawDur?: number } // off = where the treated part begins in the raw file

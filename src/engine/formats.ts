@@ -7,6 +7,8 @@ export const CAST_VOICES = [['Sulafat', 'warm woman'], ['Kore', 'firm woman'], [
 export const defaultTune = (b: Brief) => (b.kind === 'reel' ? REELS.find((r) => r[0] === b.reel)?.[3] : GENRES.find((g) => g[0] === b.genre)?.[3]) || 'step';
 export const MAX_CAST = 5, MAX_DRAMA_SCENES = 24, SCENE_TALK = 11; // seconds of talk that fit in one acted clip, with room to act
 const lang = (b: Brief) => ({ auto: 'the same language as the idea', en: 'English', hi: 'natural spoken Hindi, in Devanagari script' })[b.lang];
+/** Google's film model promises good speech in English only. The app's own voices do speak Hindi well. */
+export const notEnglish = (t: string) => /[\u0370-\uffff]/.test(t.replace(/[\u2000-\u206f\u20a0-\u20cf]/g, '')); export const LIPS_NOTE = 'Google films speech best in English. In other languages the voice is right, but the lips may match less well. Try one short clip first.';
 const CLEAN = '- Suitable for everyone: no sexual content, no gore, no cruelty, no hate, nothing that teaches harm. Everyone in it is invented: no real or famous people, and no brand names unless the idea gives them.';
 const POST = '- "post": a caption for posting it, in the same language, at most 25 words, ending with 4 to 6 fitting hashtags.';
 const S = { type: 'string' }, list = (properties: object, required = Object.keys(properties)) => ({ type: 'array', items: { type: 'object', properties, required } });
