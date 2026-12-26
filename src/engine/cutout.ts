@@ -1,4 +1,4 @@
-import { ctx, mk } from './canvas'; import { coverage, segment, withObjects } from './mask'; import { newDoc, renderPhoto } from './photo'; import { readSound, remakeClip, Clip } from './video'; import { denoise, voiceFx, wav2 } from './soundfx'; import { putAsset } from '../db'; import type { Pcm } from './stretch';
+import { ctx, mk } from './canvas'; import { coverage, segment, withObjects } from './mask'; import { newDoc, renderPhoto } from './photo'; import { readSound, remakeClip, Clip } from './video'; import { denoise, voiceFx, wav2 } from './soundfx'; import { putAsset } from '../db'; import type { Pcm } from './stretch'; import { stem } from './stems';
 /** A picture with everything but its subject removed: people when there are any, otherwise whatever is in the middle. */
 export async function cutSubject(c: HTMLCanvasElement): Promise<HTMLCanvasElement> { let s = await segment(c); const d = newDoc(''); d.bg = { ...d.bg, mode: 'clear' }; if (coverage(s, ['person']) < 0.04) { s = await withObjects(c, s, ['at:0.5,0.5']); d.bg.area = { ...d.bg.area, not: ['at:0.5,0.5'] }; } return renderPhoto(c, d, s); }
 /** Puts a flat green behind the person in every frame, so the green screen setting can take it out. */
@@ -17,7 +17,7 @@ export async function treatSound(asset: string, from: number, to: number, fx: st
   const p = await readSound(asset, from, to); stop(); onP(0.2); return putAsset(wav2(await change(p, fx, clean, stop, onP), 48000), 'Sound');
 }
 const change = async (p: Pcm, fx: string, clean: boolean, stop: () => void, onP: (p: number) => void): Promise<Pcm> => {
-  if (clean) { const l = await denoise(p[0]); stop(); onP(0.5); p = [l, p[1].every((v, i) => v === p[0][i]) ? l.slice() : await denoise(p[1])]; stop(); } onP(0.7); if (fx) p = await voiceFx(p, fx, 48000); stop(); onP(0.95); return p;
+  if (clean) { const l = await denoise(p[0]); stop(); onP(0.5); p = [l, p[1].every((v, i) => v === p[0][i]) ? l.slice() : await denoise(p[1])]; stop(); } onP(0.7); if (fx.startsWith('only:')) p = await stem(p, fx, 48000, stop); else if (fx) p = await voiceFx(p, fx, 48000); stop(); onP(0.95); return p;
 };
 /** Long sounds are changed a piece at a time, so the phone's memory is never the limit. Each piece starts early, for echoes and settling, and melts into the next one. */
 export const PIECE = 60, LEAD_IN = 4, MELT = 0.04;

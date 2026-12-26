@@ -13,7 +13,7 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Photos**: edit one named part with AI (hair, clothes, a tapped object), light and colour, looks and colour tables (LUT), curves, heal and touch-ups, reshape, automatic make-up and face shaping, RAW camera files, lens blur, perspective, backdrop removal and new scenes, AI expand, AI restyle, text, stickers, ready designs, frames, collage and batch editing.
 - **Video**: trim, split, speed curves, smooth slow motion (new in-between frames), freeze, reverse, steady, 15 effects, 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
 - **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.
-- **Templates**: eight ready videos with words, music and cuts on the beat.
+- **Templates**: eight ready videos with words, music and cuts on the beat, and any video of your own saved as a template to fill with other photos and clips.
 - **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak. Longer texts become several clips with one chosen voice throughout.
 - **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out.
 - **Create from an idea**: script, voice, pictures or footage and music, opened in the editor.
@@ -21,13 +21,22 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
 - **Long video to shorts**: finds the best parts of a talk of up to an hour and a half, keeps the frame on the speaker, adds a title and word-by-word captions, and saves them all in one go.
 - **Film yourself**: the camera with your script scrolling next to it, several takes, straight into the editor. Takes are kept if the app closes.
+- **Auto edit**: for a video of somebody talking. Adds captions, pictures of what is said, zooms, sounds and quiet music. The plan and the price are shown before the pictures are made.
+- **Eye contact**: turns the eyes of someone who reads beside the camera towards it, on the phone.
+- **Voice and music apart**: keep only the voice or only the rest of a sound, on the phone.
+- **Picture from words**: a new picture from a description, with up to two photos as a guide.
+- **Second photo**: put on the clothes, add the product or copy the style from another photo.
+- **HDR video**: colours of HDR10 and HLG clips are corrected instead of washed out.
+- **Saved people**: an invented character with a fixed face and voice can play in other dramas.
 - **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language, with an invented voice for each speaker.
 - **For reels**: keep the person in view in any shape, pulse, flash or shake on the beat, and a guide that shows where app buttons cover the picture.
 - **Projects**: autosave, backup and restore, brand kit and own fonts.
 
 RAW: Canon's compact format (C-RAW), Sigma and damaged files open as the full-size picture the camera stored in them; other RAW files are developed from the sensor data.
 
-Limits: smooth slow motion works on up to 60 seconds of footage at a time, the person cut-out on up to 5 minutes.
+Limits: smooth slow motion works on up to 60 seconds of footage at a time, the person cut-out and eye contact on up to 5 minutes. Eye contact leaves blinks, far glances and turned heads as they were filmed, and needs a face that fills a good part of the picture.
+
+Titles, stickers, pictures and sounds move with the clip they start on. This can be turned off under Shape.
 
 Build: `npm install`, `npm run sync`, then `cd android && ./gradlew assembleRelease`.
 
@@ -40,4 +49,5 @@ All AI requests go straight from the phone to Google with the owner's key. Every
 ## Third-party files
 
 - `public/raw/`: [LibRaw](https://www.libraw.org) (LGPL 2.1 or CDDL 1.0), unchanged, compiled to WebAssembly by [libraw-wasm](https://github.com/ybouane/LibRaw-Wasm) 1.1.0 (ISC). It is a separate file and can be replaced by another build. Later versions need shared memory, which Android's WebView does not have.
+- `public/models/vocals.fp16.onnx`: the voice half of [Spleeter](https://github.com/deezer/spleeter) 2stems by Deezer (MIT), converted to ONNX by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). It runs on [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
 - `public/models/face_landmarker.task`: Google MediaPipe face model (Apache 2.0).

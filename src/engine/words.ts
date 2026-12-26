@@ -1,4 +1,4 @@
-import { clamp } from './canvas'; import { keepParts } from './edits'; import type { Layer } from './layers'; import { layout, mono, ownSound, readSound, reflow, settled, Slot, toFilm, VideoDoc } from './video';
+import { keepParts } from './edits'; import type { Layer } from './layers'; import { layout, mono, ownSound, readSound, reflow, settled, Slot, toFilm, VideoDoc } from './video';
 /** One spoken word on the timeline. cap = the caption it is in, i = its place in that caption. */
 export interface Spoke { id: string; cap: string; i: number; text: string; start: number; end: number }
 export const spokenText = (l: Layer) => (l.two ? l.text.split('\n')[0] : l.text).split(/\s+/).filter(Boolean);
@@ -28,7 +28,5 @@ export function cutWords(d: VideoDoc, off: Set<string>, rs = cutRanges(spokeWord
   for (const s of layout(d).slots.filter(canCut)) { const c = s.clip, bad = rs.map(([a, b]): [number, number] => [toFilm(s, Math.max(a, s.start)), toFilm(s, Math.min(b, s.end))]).filter(([a, b]) => b - a > 0.01); if (!bad.length) continue;
     const keep: [number, number][] = []; let at = c.in; for (const [a, b] of bad) { if (a - at >= 0.15) keep.push([at, a]); at = Math.max(at, b); } if (c.out - at >= 0.15) keep.push([at, c.out]);
     if (keep.length) n = keepParts(n, c.id, keep); else if (n.clips.length > 1) n = settled(reflow(n, { ...n, clips: n.clips.filter((q) => q.id !== c.id) })); }
-  // Titles, stickers and added sounds after a cut move with the picture they were placed on
-  const was = layout(d).total, now = layout(n).total, gap = rs.reduce((t, r) => t + r[1] - r[0], 0), k = gap ? Math.min(1, (was - now) / gap) : 0, at = (t: number) => t - k * rs.reduce((q, r) => q + clamp(t - r[0], 0, r[1] - r[0]), 0); n = settled({ ...n, layers: n.layers.flatMap((l) => { if (l.cap || l.of || l.start === undefined) return [l]; const start = at(l.start), end = at(l.end!); return end - start < 0.1 ? [] : [{ ...l, start, end }]; }), sounds: n.sounds?.map((q) => ({ ...q, start: at(q.start) })) });
   return n;
 }
