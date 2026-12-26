@@ -1,4 +1,4 @@
-import { uid } from './canvas'; import { applyStyle, withDur } from './edits'; import { newLayer, TEXT_STYLES } from './layers'; import { Aspect, layout, Music, newVideoDoc, VideoDoc } from './video'; import { TUNES } from './tunes';
+import { uid } from './canvas'; import { applyStyle, withDur } from './edits'; import { Layer, newLayer, TEXT_STYLES } from './layers'; import { Aspect, Clip, clipDur, docAssets, layout, Music, newVideoDoc, reflow, VideoDoc } from './video'; import { neutral } from './params'; import { useSettings } from '../settings'; import { TUNES } from './tunes';
 interface Line { label: string; text: string; at: 'start' | 'end' | 'all'; y?: number; size?: number }
 /** A ready video: its shape, look, music, cut length in beats, and the words to fill in. */
 export interface Template { id: string; name: string; note: string; aspect: Aspect; style: string; tune: string; beats: number; text: string; lines: Line[] }
@@ -17,4 +17,23 @@ export function applyTemplate(d: VideoDoc, t: Template, words: string[], music: 
   const styled = applyStyle(d, t.style), len = cutLength(t), last = styled.clips.length - 1, beat = len / t.beats, clips = styled.clips.map((c, i) => { const trans = i < last && c.trans.kind !== 'none' ? { ...c.trans, dur: beat / 2 } : c.trans; return { ...withDur({ ...c, speed: 1 }, len + (trans.kind !== 'none' && i < last ? trans.dur : 0)), trans, fit: 'cover' as const, volume: c.volume * 0.5 }; });
   const next: VideoDoc = { ...newVideoDoc(), fps: d.fps, aspect: t.aspect, clips, music }, { slots, total } = layout(next), look = TEXT_STYLES.find((q) => q.id === t.text) || TEXT_STYLES[0], first = slots[0], end = slots.at(-1); if (!first || !end) return next;
   const closes = Math.max(slots.length > 1 ? end.start + 0.2 : total / 2, total - 3.5), opens = Math.min(slots.length > 1 && t.id === 'change' ? end.start : 3, closes); next.layers = t.lines.flatMap((l, i) => { const text = (words[i] ?? l.text).trim(); if (!text) return []; const [a, b] = l.at === 'start' ? [0.1, opens] : l.at === 'end' ? [closes, total] : slots.length > 1 ? [Math.min(opens, total), closes] : [0, 0]; return b - a < 0.4 ? [] : [{ ...newLayer(uid(), 'text', text), ...look.l, size: l.size || (text.length > 22 ? 0.075 : 0.105), y: l.y || 0.5, start: a, end: b, anim: 'rise' as const }]; }); return next;
+}
+
+/** A template made from one of the user's own videos: the video itself, with its photos and clips taken out. */
+export interface Own { id: string; name: string; doc: VideoDoc; assets: string[] }
+export function ownTemplate(d: VideoDoc, name: string): Own {
+  const clips = d.clips.map((c): Clip => { const len = clipDur(c); return { id: uid(), asset: '', kind: 'image', name: '', srcDur: 60, vw: 1080, vh: 1920, hasAudio: false, in: 0, out: len, speed: 1, volume: c.voice ? 1 : c.volume, fit: c.fit, zoom: c.zoom, px: c.px, py: c.py, motion: c.motion, adjust: c.adjust, filter: c.filter, trans: c.trans, fx: c.fx, keys: c.keys?.length && !c.ramp ? c.keys.map((k) => ({ ...k, t: (k.t - c.in) / c.speed })) : undefined }; });
+  // Captions, extra clips and recordings belong to the old video, not to its style
+  const doc: VideoDoc = { ...newVideoDoc(), aspect: d.aspect, fps: d.fps, clips, layers: d.layers.filter((l) => !l.cap && !l.of && l.kind !== 'clip').map((l) => ({ ...l, on: undefined })), music: d.music, sounds: d.sounds?.filter((s) => s.kind === 'effect').map((s) => ({ ...s, on: undefined })) }; return { id: uid(), name: name.slice(0, 40), doc, assets: docAssets(doc).filter(Boolean) };
+}
+export const saveTemplate = (t: Own) => { const s = useSettings.getState(); s.set({ templates: [t, ...s.templates].slice(0, 30) }); };
+export const wordsIn = (t: Own) => t.doc.layers.filter((l) => l.kind === 'text');
+/** Puts new photos and clips into the places of the old ones. With fewer, places in the middle are left out; with more, places are used again before the last one. */
+export function fillOwn(t: Own, media: Clip[], words: string[]): VideoDoc {
+  const S = t.doc.clips, n = media.length, text = new Map(wordsIn(t).map((l, i) => [l.id, words[i] ?? l.text])), fresh = <T extends { id: string }>(q: T): T => ({ ...q, id: uid() }); if (!S.length || !n) return { ...newVideoDoc(), clips: media };
+  const pick = n === 1 ? [0] : [...Array.from({ length: n - 1 }, (_, i) => (S.length > 1 ? i % (S.length - 1) : 0)), S.length - 1], used = new Set<number>(), slots = pick.map((k): Clip => { const again = used.has(k); used.add(k); return again ? fresh(S[k]) : S[k]; }), was = layout(t.doc).slots, total = layout(t.doc).total;
+  // Titles of a place that is left out go with it, unless they belong to the whole video
+  const goes = (l: { start?: number; end?: number }) => l.start === undefined || (l.start < 0.06 && (l.end ?? 0) >= total - 0.06) || used.has(was.filter((s) => s.start <= l.start! + 0.01).at(-1)?.i ?? 0), old: VideoDoc = { ...t.doc, layers: t.doc.layers.filter((l) => goes(l) && (l.kind !== 'text' || text.get(l.id)?.trim())).map((l): Layer => ({ ...l, text: text.get(l.id) ?? l.text })), sounds: t.doc.sounds?.filter(goes) };
+  const clips = slots.map((s, i): Clip => { const m = media[i], len = clipDur(s), { asset, kind, name, srcDur, vw, vh, hasAudio, hdr } = m; return { ...s, asset, kind, name, srcDur, vw, vh, hasAudio, hdr, in: 0, out: kind === 'image' ? len : Math.min(len, srcDur), fit: 'cover', adjust: s.adjust || neutral() }; }), d = reflow(old, { ...old, clips }), end = layout(d).total;
+  return { ...d, clips: d.clips.map(fresh), layers: d.layers.map((l) => ({ ...fresh(l), end: Math.min(l.end!, Math.max(end, l.start! + 0.3)), on: undefined })), sounds: d.sounds?.map((x) => ({ ...fresh(x), on: undefined })), music: d.music };
 }

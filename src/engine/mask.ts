@@ -4,7 +4,7 @@ import { clamp, ctx, fit, mk, scaled } from './canvas';
 /** Model classes: 0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 accessories. */
 export const AREAS = [
   { id: 'hair', label: 'Hair', cls: [1], words: 'hair' }, { id: 'face', label: 'Face', cls: [3], words: 'face' },
-  { id: 'skin', label: 'Skin', cls: [2, 3], words: 'skin' }, { id: 'clothes', label: 'Clothes', cls: [4], words: 'clothes' },
+  { id: 'skin', label: 'Skin', cls: [2, 3], words: 'skin' }, { id: 'clothes', label: 'Clothes', cls: [4], words: 'clothes' }, { id: 'body', label: 'Arms and neck', cls: [2], words: 'arms and neck' },
   { id: 'person', label: 'Person', cls: [1, 2, 3, 4, 5], words: 'person' }, { id: 'background', label: 'Background', cls: [0], words: 'background' },
 ] as const;
 export type KnownId = (typeof AREAS)[number]['id'];

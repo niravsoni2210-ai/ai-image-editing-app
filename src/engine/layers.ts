@@ -1,4 +1,4 @@
-import { ctx, mk } from './canvas'; import { Key, Place, valueAt } from './keys'; import { renderer } from './gl'; import { loadPic, Look, lookPasses, pic } from './media';
+import { ctx, mk } from './canvas'; import { Key, Place, valueAt } from './keys'; import { renderer } from './gl'; import { loadPic, Look, lookPasses, pic } from './media'; import { Hdr, hdrPass } from './hdr';
 export type FontId = string;
 export interface Font { id: FontId; label: string; weight: number; own?: string }
 /** The last four also have Hindi letters; the others fall back to Hind for Hindi. Imported fonts are added at start-up. */
@@ -14,7 +14,7 @@ export interface Chroma { color: string; range: number; soft: number }
 export interface Layer {
   id: string; kind: 'text' | 'emoji' | 'shape' | 'pic' | 'clip'; text: string; shape?: Shape; font: FontId; color: string; box: 'none' | 'solid' | 'outline'; boxColor: string; shadow: boolean; align: 'left' | 'center' | 'right';
   x: number; y: number; size: number; rot: number; opacity: number; // centre 0..1, size relative to the short edge
-  start?: number; end?: number; anim?: Anim; loop?: Loop; keys?: Key<Place>[]; two?: boolean; cap?: boolean; of?: string; who?: string; // who = the speaker of a caption; video only; of = the clip this caption belongs to; key times count from the start of the layer
+  start?: number; end?: number; anim?: Anim; loop?: Loop; keys?: Key<Place>[]; two?: boolean; cap?: boolean; of?: string; who?: string; on?: { id: string; f: number }; hdr?: Hdr; // on = the clip and moment it goes along with; hdr = the video in it was filmed in HDR; who = the speaker of a caption; video only; of = the clip this caption belongs to; key times count from the start of the layer
   line?: { color: string; w: number }; glow?: string; color2?: string; curve?: number; gap?: number; // text styling: outline, glow, second gradient colour, bend -100..100, letter spacing
   words?: [number, number][]; hi?: { mode: 'color' | 'box' | 'grow' | 'only'; color: string }; // when each word is spoken, counted from the start of the layer
   asset?: string; ar?: number; blend?: GlobalCompositeOperation; mask?: MaskId; flip?: boolean; key?: Chroma; look?: Look; // pictures and clips on top
@@ -63,7 +63,7 @@ export const keyPass = (k: Chroma) => ({ t: 'key' as const, color: k.color, rang
 const made = new Map<string, HTMLCanvasElement>();
 /** A picture or clip with its green screen and colours applied. Pictures are kept, clips are done frame by frame. */
 function dressed(l: Layer, src: Media): Media {
-  const P = [...(l.key ? [keyPass(l.key)] : []), ...(l.look ? lookPasses(l.look) : [])]; if (!P.length) return src; const [w, h] = mediaSize(src), k = Math.min(1, 1920 / Math.max(w, h)), id = l.kind === 'pic' ? l.asset + JSON.stringify([l.key, l.look, P.length]) : ''; const hit = id && made.get(id); if (hit) return hit;
+  const P = [...(l.key ? [keyPass(l.key)] : []), ...hdrPass(l.hdr), ...(l.look ? lookPasses(l.look) : [])]; if (!P.length) return src; const [w, h] = mediaSize(src), k = Math.min(1, 1920 / Math.max(w, h)), id = l.kind === 'pic' ? l.asset + JSON.stringify([l.key, l.look, P.length]) : ''; const hit = id && made.get(id); if (hit) return hit;
   const r = renderer().run(src, Math.round(w * k), Math.round(h * k), P); if (!id) return r; const c = mk(r.width, r.height); ctx(c).drawImage(r, 0, 0); made.set(id, c); if (made.size > 12) made.delete(made.keys().next().value!); return c;
 }
 export const mediaSize = (s: Media): [number, number] => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [(s as HTMLCanvasElement).width, (s as HTMLCanvasElement).height]);
