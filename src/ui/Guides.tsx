@@ -1,0 +1,5 @@
+import { useEffect, useRef } from 'react'; import type { Lines } from '../engine/layers'; import { buzz } from './common';
+/** How close counts as in line: a finger's wobble, however small the picture is shown. */
+export const nearBox = (b: { w: number; h: number }): [number, number] => [Math.min(0.04, Math.max(0.012, 5 / (b.w || 400))), Math.min(0.04, Math.max(0.012, 5 / (b.h || 400)))];
+/** Lines that show what a dragged thing is in line with. A short tap is felt as it catches. */
+export function Guides({ lines, box }: { lines: Lines; box: { x: number; y: number; w: number; h: number } }) { const k = `${lines.x ?? ''}|${lines.y ?? ''}`, was = useRef('|'); useEffect(() => { if (k !== '|' && k !== was.current) buzz(); was.current = k; }, [k]); return <>{lines.x !== undefined && <i className="guide" data-line="x" style={{ left: box.x + lines.x * box.w - 0.5, top: box.y, width: 1, height: box.h }} />}{lines.y !== undefined && <i className="guide" data-line="y" style={{ left: box.x, top: box.y + lines.y * box.h - 0.5, width: box.w, height: 1 }} />}</>; }

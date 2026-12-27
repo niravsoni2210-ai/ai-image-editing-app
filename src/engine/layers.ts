@@ -5,7 +5,7 @@ export interface Font { id: FontId; label: string; weight: number; own?: string 
 export const FONTS: Font[] = [{ id: 'Inter Variable', label: 'Clean', weight: 700 }, { id: 'Anton', label: 'Poster', weight: 400 }, { id: 'Oswald', label: 'Narrow', weight: 500 }, { id: 'Playfair Display', label: 'Serif', weight: 700 }, { id: 'Caveat', label: 'Hand', weight: 700 },
   { id: 'Bebas Neue', label: 'Headline', weight: 400 }, { id: 'Montserrat', label: 'Heavy', weight: 900 }, { id: 'Pacifico', label: 'Brush', weight: 400 }, { id: 'Permanent Marker', label: 'Marker', weight: 400 },
   { id: 'Hind', label: 'हिन्दी Clean', weight: 700 }, { id: 'Baloo 2', label: 'हिन्दी Round', weight: 800 }, { id: 'Kalam', label: 'हिन्दी Hand', weight: 700 }, { id: 'Rozha One', label: 'हिन्दी Bold', weight: 400 }];
-export type Shape = 'rect' | 'ring' | 'arrow' | 'line' | 'heart' | 'star' | 'bubble';
+export type Shape = 'rect' | 'ring' | 'arrow' | 'line' | 'heart' | 'star' | 'bubble' | 'blur';
 export type Anim = 'none' | 'fade' | 'rise' | 'pop' | 'slide' | 'zoom' | 'spin' | 'bounce' | 'type' | 'words'; export type Loop = 'none' | 'pulse' | 'float' | 'swing' | 'shake';
 export const ANIMS: [Anim, string][] = [['none', 'No motion'], ['fade', 'Fade'], ['rise', 'Rise'], ['pop', 'Pop'], ['slide', 'Slide'], ['zoom', 'Zoom'], ['spin', 'Spin'], ['bounce', 'Bounce'], ['type', 'Typing'], ['words', 'Word by word']]; export const LOOPS: [Loop, string][] = [['none', 'Still'], ['pulse', 'Pulse'], ['float', 'Float'], ['swing', 'Swing'], ['shake', 'Shake']];
 export const BLENDS: [GlobalCompositeOperation, string][] = [['source-over', 'Normal'], ['screen', 'Screen'], ['multiply', 'Multiply'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['lighter', 'Add'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['difference', 'Difference'], ['luminosity', 'Light only'], ['color', 'Colour only']];
@@ -17,6 +17,7 @@ export interface Layer {
   start?: number; end?: number; anim?: Anim; loop?: Loop; keys?: Key<Place>[]; two?: boolean; cap?: boolean; of?: string; who?: string; on?: { id: string; f: number }; hdr?: Hdr; // on = the clip and moment it goes along with; hdr = the video in it was filmed in HDR; who = the speaker of a caption; video only; of = the clip this caption belongs to; key times count from the start of the layer
   line?: { color: string; w: number }; glow?: string; color2?: string; curve?: number; gap?: number; // text styling: outline, glow, second gradient colour, bend -100..100, letter spacing
   words?: [number, number][]; hi?: { mode: 'color' | 'box' | 'grow' | 'only'; color: string }; // when each word is spoken, counted from the start of the layer
+  hide?: 'pixel' | 'blur' | 'bar'; // for the shape 'blur': how it covers what is under it
   asset?: string; ar?: number; blend?: GlobalCompositeOperation; mask?: MaskId; flip?: boolean; key?: Chroma; look?: Look; // pictures and clips on top
   srcDur?: number; in?: number; speed?: number; volume?: number; hasAudio?: boolean; vw?: number; vh?: number; follow?: string; // clips on top
 }
@@ -37,7 +38,7 @@ const setFont = (x: CanvasRenderingContext2D, l: Layer, s: number) => { x.font =
 const letters = (t: string) => ('Segmenter' in Intl ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map((q) => q.segment) : [...t]);
 
 export function layerSize(l: Layer, W: number, H: number): [number, number] {
-  const s = l.size * Math.min(W, H); if (l.kind === 'pic' || l.kind === 'clip') { const a = l.ar || 1; return a >= 1 ? [s, s / a] : [s * a, s]; } if (l.kind === 'shape') return [s, l.shape === 'line' ? Math.max(s * 0.16, 12) : l.shape === 'bubble' ? s * 0.8 : s]; if (l.kind === 'emoji') return [s * 1.2, s * 1.15];
+  const s = l.size * Math.min(W, H); if (l.kind === 'pic' || l.kind === 'clip' || l.shape === 'blur') { const a = l.ar || 1; return a >= 1 ? [s, s / a] : [s * a, s]; } if (l.kind === 'shape') return [s, l.shape === 'line' ? Math.max(s * 0.16, 12) : l.shape === 'bubble' ? s * 0.8 : s]; if (l.kind === 'emoji') return [s * 1.2, s * 1.15];
   setFont(m2(), l, s); const lines = l.text.split('\n'), w = Math.max(...lines.map((t) => m2().measureText(t || ' ').width)); return [w + s * 0.6, lines.length * s * 1.2 + s * 0.3 + Math.abs(l.curve || 0) / 100 * w * 0.35];
 }
 /** The best height for something new: clear of what is on screen at that time, and away from busy parts of the picture such as words that are filmed or burned in. Earlier heights win when little is in it. */
@@ -89,6 +90,12 @@ function drawText(x: CanvasRenderingContext2D, l: Layer, s: number, W: number, H
     for (const part of ln.split(/(\s+)/)) { const pw = x.measureText(part).width; if (part.trim()) { const k = n++, on = k === one && at < (times[k + 1]?.[0] ?? Infinity), hidden = (l.anim === 'words' && at < times[k][0]) || (l.hi?.mode === 'only' && !on); if (!hidden) { if (on && l.hi?.mode === 'only') { x.save(); x.textAlign = 'center'; put(part, 0, 0, l.hi.color); x.restore(); } else if (on && l.hi) { if (l.hi.mode === 'box') { x.fillStyle = l.hi.color; x.beginPath(); x.roundRect(px - s * 0.12, y - s * 0.56, pw + s * 0.24, s * 1.08, s * 0.2); x.fill(); put(part, px, y); } else if (l.hi.mode === 'grow') { x.save(); x.translate(px + pw / 2, y); x.scale(1.16, 1.16); put(part, -pw / 2, 0, l.hi.color); x.restore(); } else put(part, px, y, l.hi.color); } else put(part, px, y); } } px += pw; }
   });
 }
+let cells: HTMLCanvasElement | null = null;
+/** Covers a part of the finished picture so that it cannot be made out. Only a few squares of it are kept, so nothing can be sharpened back. */
+function drawHide(x: CanvasRenderingContext2D, l: Layer, w: number, h: number, cx: number, cy: number) {
+  const a = l.rot * Math.PI / 180, bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a)), soft = l.hide === 'blur', cell = Math.max(w, h) / (soft ? 6 : 8), nx = Math.max(1, Math.ceil(bw / cell)), ny = Math.max(1, Math.ceil(bh / cell)); x.save(); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; maskPath(x, l.mask || 'circle', w, h); x.clip(); x.fillStyle = l.hide === 'bar' ? l.color : '#808080'; x.fillRect(-w, -h, w * 2, h * 2);
+  if (l.hide !== 'bar') { cells ??= mk(1, 1); cells.width = nx; cells.height = ny; const y = ctx(cells); y.fillStyle = '#808080'; y.fillRect(0, 0, nx, ny); y.imageSmoothingEnabled = true; y.imageSmoothingQuality = 'high'; const W = cell * nx, H = cell * ny; y.drawImage(x.canvas, cx - W / 2, cy - H / 2, W, H, 0, 0, nx, ny); x.rotate(-a); x.imageSmoothingEnabled = soft; x.drawImage(cells, -W / 2, -H / 2, W, H); x.imageSmoothingEnabled = true; } x.restore();
+}
 export function drawLayers(x: CanvasRenderingContext2D, layers: Layer[], W: number, H: number, t?: number, get?: (l: Layer) => Media | null) {
   for (const raw of layers) {
     const l = t === undefined ? raw : layerAt(raw, t); let op = l.opacity, dx = 0, dy = 0, sc = 1, ro = 0, at: number | null = null;
@@ -99,6 +106,7 @@ export function drawLayers(x: CanvasRenderingContext2D, layers: Layer[], W: numb
     }
     const s = l.size * Math.min(W, H); x.save(); x.globalAlpha = Math.max(0, op); x.globalCompositeOperation = l.blend || 'source-over'; x.translate(l.x * W + dx, l.y * H + dy); x.rotate((l.rot + ro) * Math.PI / 180); x.scale(sc, sc);
     if (l.kind === 'pic' || l.kind === 'clip') { const g = l.kind === 'pic' ? pic(l.asset) : get?.(l) || null; if (g && mediaSize(g)[0]) drawMedia(x, l, g, ...layerSize(l, W, H)); else if (l.kind === 'pic' && l.asset) void loadPic(l.asset).catch(() => {}); }
+    else if (l.shape === 'blur') drawHide(x, l, ...layerSize(l, W, H), l.x * W + dx, l.y * H + dy);
     else if (l.kind === 'shape') {
       x.fillStyle = x.strokeStyle = l.color; x.lineWidth = Math.max(2, s * 0.06); x.lineCap = x.lineJoin = 'round'; const r = s / 2;
       if (l.shape === 'line' || l.shape === 'arrow') { x.beginPath(); x.moveTo(-r, 0); x.lineTo(r, 0); if (l.shape === 'arrow') { x.moveTo(r * 0.5, -r * 0.45); x.lineTo(r, 0); x.lineTo(r * 0.5, r * 0.45); } x.stroke(); }
@@ -112,6 +120,9 @@ export function drawInk(x: CanvasRenderingContext2D, ink: Ink[], W: number, H: n
     for (let i = 2; i < s.pts.length; i += 2) k.lineTo(s.pts[i] * W, s.pts[i + 1] * H); k.stroke(); } x.drawImage(c, 0, 0);
 }
 /** Topmost layer under a point, using its rotated box with a finger-sized minimum. */
+/** Holds a dragged thing to the middle of the picture, or in line with another one. lines = where to draw the guides. */
+export interface Lines { x?: number; y?: number }
+export function snap(x: number, y: number, others: { x: number; y: number }[], near: [number, number] = [0.012, 0.012]): { x: number; y: number; lines: Lines } { const to = (v: number, all: number[], n: number) => all.map((q) => ({ q, d: Math.abs(q - v) })).filter((q) => q.d < n).sort((a, b) => a.d - b.d)[0]?.q, a = to(x, [0.5, ...others.map((o) => o.x)], near[0]), b = to(y, [0.5, ...others.map((o) => o.y)], near[1]); return { x: a ?? x, y: b ?? y, lines: { ...(a !== undefined && { x: a }), ...(b !== undefined && { y: b }) } }; }
 export function hitLayer(layers: Layer[], px: number, py: number, W: number, H: number, minPx: number, t?: number): Layer | null {
   for (let i = layers.length - 1; i >= 0; i--) { const l = t === undefined ? layers[i] : layerAt(layers[i], t); if (t !== undefined && l.start !== undefined && (t < l.start || t >= l.end!)) continue; const [w, h] = layerSize(l, W, H), dx = px * W - l.x * W, dy = py * H - l.y * H, a = -l.rot * Math.PI / 180;
     if (Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= Math.max(w, minPx) / 2 && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= Math.max(h, minPx) / 2) return l; } return null;

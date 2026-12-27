@@ -43,3 +43,4 @@ h1,h2,h3,p{margin:0}h1{font-size:28px;font-weight:700;letter-spacing:-.02em}h2{f
 .inp.slim { min-height: 40px; padding: 6px 10px; width: auto; align-self: flex-start; }
 
 .sheet .scroll{flex:none}.opt.pal{flex-direction:row;align-items:center;gap:12px;padding:8px 12px;min-width:0;text-align:left}.pal .pic{width:52px;height:64px;flex:none;object-fit:cover;border-radius:8px}.pal>span:last-child{min-width:0}
+.guide{position:absolute;background:var(--hot);pointer-events:none}.cams{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.cams button{background:var(--raise);border-radius:12px;overflow:hidden;font-size:13px;font-weight:600;padding:0 0 8px;display:flex;flex-direction:column;gap:6px;align-items:center}.cams img,.cams i{width:100%;aspect-ratio:1;object-fit:cover;background:#444}.cams button[aria-pressed=true]{outline:3px solid var(--hot);outline-offset:-3px}
