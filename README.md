@@ -17,7 +17,7 @@ Everything except the AI tools works with no internet and no key. When AI cannot
 - **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.
 - **Templates**: eight ready videos with words, music and cuts on the beat, and any video of your own saved as a template to fill with other photos and clips.
 - **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak. Longer texts become several clips with one chosen voice throughout.
-- **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out. Without AI: type the words and tap along while the video plays, or let the phone place them by the pauses.
+- **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out. Without AI: type the words and tap along while the video plays, or let the phone place them by the pauses. If one is late or early, put it right and the ones around it follow.
 - **Create from an idea**: script, voice, pictures or footage and music, opened in the editor.
 - **Reels**: eight kinds, with a big opening title, fast cuts, word-by-word captions, a built-in tune, post text with hashtags, and suggested ideas.
 - **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
@@ -37,6 +37,7 @@ Everything except the AI tools works with no internet and no key. When AI cannot
 - **Find and replace** in captions, and in titles too when asked. The timing stays.
 - **For you**: improvements that fit the open photo, each shown small first. On the phone, free.
 - **Remove people behind, remove reflections**: one tap with AI. The people the photo is about keep their own pixels when others are taken out.
+- **Sharing**: after saving, one tap sends the photo, video or set of pictures to Instagram, WhatsApp, Facebook, YouTube and other apps on the phone, with your text. Nothing is posted until you say so in that app.
 - **Best of similar photos**: puts photos of the same thing together and marks the sharpest with open eyes. Nothing is deleted.
 - **Saved people**: an invented character with a fixed face and voice can play in other dramas.
 - **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language, with an invented voice for each speaker.
