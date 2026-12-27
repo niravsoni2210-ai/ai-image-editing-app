@@ -10,6 +10,8 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 
 ## What it does
 
+The home screen has three ways to start (a photo, a video, or AI), your projects, and four common tools; the rest are under All tools. Each editor shows its most used tools, with the others under More. Google AI is connected once, the first time an AI tool is used.
+
 Everything except the AI tools works with no internet and no key. When AI cannot be used, the app opens on the ordinary tools.
 
 - **Photos**: edit one named part with AI (hair, clothes, a tapped object), light and colour, looks and colour tables (LUT), curves, heal and touch-ups, reshape, automatic make-up and face shaping, RAW camera files, lens blur, perspective, backdrop removal and new scenes, AI expand, AI restyle, text, stickers, ready designs, frames, collage and batch editing.

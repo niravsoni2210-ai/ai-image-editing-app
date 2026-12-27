@@ -7,7 +7,7 @@ const frame = (f, t, w, h) => run('ffmpeg', ['-v', 'error', '-ss', String(t), '-
 /** How much detail there is in a part of a frame. */
 const detail = (b, W, x, y, w, h) => { let s = 0, n = 0; for (let j = y; j < y + h - 1; j++) for (let i = x; i < x + w - 1; i++) { const k = (j * W + i) * 3; s += Math.abs(b[k] - b[k + 3]) + Math.abs(b[k] - b[k + W * 3]); n++; } return s / n; };
 const save = async (t, name) => { const { pg, btn } = t; await btn('Save').click(); await btn('720p').click(); const [d] = await Promise.all([pg.waitForEvent('download', { timeout: 100000 }), btn('Save to gallery').click()]); const f = out(name); await d.saveAs(f); await btn('Done').click(); return f; };
-const key = async ({ pg, btn }) => { await pg.getByLabel('Google AI Studio API key').fill('AIzaTESTKEYTESTKEYTESTKEY'); await btn('Agree and continue').click(); };
+const key = async ({ pg, btn }) => { await pg.getByLabel('Google AI key').fill('AIzaTESTKEYTESTKEYTESTKEY'); await btn('Agree and continue').click(); };
 const home = async ({ btn }) => { await btn('Back to projects').click(); await btn('Settings').waitFor(); };
 const parts = {
   async a(t) { const { pg, btn, choose } = t; // faces in a video, a spot, and a photo

@@ -189,4 +189,15 @@ public class ShareTest {
         assertNull("nothing was opened", opened());
         assertNull("nothing was copied", copied());
     }
+
+    @Test public void pasteGivesWhatWasCopied() {
+        ClipboardManager m = (ClipboardManager) screen.getSystemService(Context.CLIPBOARD_SERVICE);
+        Call none = new Call(new JSObject());
+        plugin.pasted(none);
+        assertEquals("", none.ok.optString("text"));
+        m.setPrimaryClip(android.content.ClipData.newPlainText("key", "copied words"));
+        Call c = new Call(new JSObject());
+        plugin.pasted(c);
+        assertEquals("copied words", c.ok.optString("text"));
+    }
 }
