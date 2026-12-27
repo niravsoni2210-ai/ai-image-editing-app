@@ -2,6 +2,7 @@ package com.twishiv.editstudio;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -9,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -21,6 +24,7 @@ import android.view.WindowManager;
 import androidx.core.content.IntentCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -33,6 +37,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -125,16 +130,27 @@ public class StudioPlugin extends Plugin {
         catch (Exception e) { call.reject("The file could not be removed.", e); }
     }
 
+    /** How many places other apps offer for this, counting only those that may be opened from here. */
+    private int places(Intent i) {
+        int n = 0;
+        for (ResolveInfo r : getContext().getPackageManager().queryIntentActivities(i, 0)) if (r.activityInfo.exported) n++;
+        return n;
+    }
+
     /** Which of the named apps are on this phone and take this kind of file, with their own name and icon. */
     @PluginMethod
     public void apps(PluginCall call) {
-        String mime = call.getString("mime", "*/*");
+        Intent i = new Intent(Boolean.TRUE.equals(call.getBoolean("many", false)) ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(call.getString("mime", "*/*"));
         PackageManager pm = getContext().getPackageManager();
         JSArray found = new JSArray();
-        try {
-            for (Object o : call.getArray("ids", new JSArray()).toList()) {
-                String id = String.valueOf(o);
-                if (pm.queryIntentActivities(new Intent(Intent.ACTION_SEND).setType(mime).setPackage(id), 0).isEmpty()) continue;
+        List<Object> ids;
+        try { ids = call.getArray("ids", new JSArray()).toList(); }
+        catch (Exception e) { call.reject("The list of apps could not be read.", e); return; }
+        for (Object o : ids) {
+            String id = String.valueOf(o);
+            // One app that cannot be read must not hide the others.
+            try {
+                if (places(i.setPackage(id)) == 0) continue;
                 ApplicationInfo a = pm.getApplicationInfo(id, 0);
                 Bitmap b = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888);
                 Drawable d = pm.getApplicationIcon(a);
@@ -143,8 +159,8 @@ public class StudioPlugin extends Plugin {
                 ByteArrayOutputStream png = new ByteArrayOutputStream();
                 b.compress(Bitmap.CompressFormat.PNG, 100, png);
                 found.put(new JSObject().put("id", id).put("name", String.valueOf(pm.getApplicationLabel(a))).put("icon", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)));
-            }
-        } catch (Exception e) { call.reject("The list of apps could not be read.", e); return; }
+            } catch (Exception e) { Logger.warn("Studio", "Left out " + id + ": " + e); }
+        }
         call.resolve(new JSObject().put("apps", found));
     }
 
@@ -158,22 +174,22 @@ public class StudioPlugin extends Plugin {
         String mime = call.getString("mime", "*/*"), text = call.getString("text", ""), app = call.getString("app", "");
         Intent i = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (uris.size() > 1) i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); else i.putExtra(Intent.EXTRA_STREAM, uris.get(0));
-        ClipData clip = ClipData.newUri(resolver(), "Edit Studio", uris.get(0));
+        ClipData clip = new ClipData("Edit Studio", new String[] { mime }, new ClipData.Item(uris.get(0)));
         for (int k = 1; k < uris.size(); k++) clip.addItem(new ClipData.Item(uris.get(k)));
         i.setClipData(clip);
         try {
-            if (!text.isEmpty()) {
-                i.putExtra(Intent.EXTRA_TEXT, text);
-                ((ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Edit Studio", text));
+            for (Uri u : uris) try (Cursor c = resolver().query(u, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
+                if (c != null && c.getCount() == 0) { call.reject("This is no longer in your gallery. Save it again to share it."); return; }
             }
+            int ways = 2;
+            if (!text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
             if (!app.isEmpty()) {
-                i.setPackage(app);
-                // One app can offer several places, such as a story, a reel or a chat. The phone then asks which.
-                int ways = getContext().getPackageManager().queryIntentActivities(i, 0).size();
+                ways = places(i.setPackage(app));
                 if (ways == 0) { call.reject(uris.size() > 1 ? "That app does not take several files at once. Share them one by one." : "That app does not take this kind of file."); return; }
-                if (ways == 1) { getActivity().startActivity(i); call.resolve(); return; }
             }
-            getActivity().startActivity(Intent.createChooser(i, null));
+            if (!text.isEmpty()) ((ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Edit Studio", text));
+            // One app can offer several places, such as a story, a reel or a chat. The phone then asks which. This app is left out of the list.
+            getActivity().startActivity(ways == 1 ? i : Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(getContext(), MainActivity.class) }));
             call.resolve();
         } catch (Exception e) { call.reject("The app could not be opened.", e); }
     }

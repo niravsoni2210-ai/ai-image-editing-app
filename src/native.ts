@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'; import { toB64 } fr
 export interface SocialApp { id: string; name: string; icon: string }
 interface Studio {
   begin(o: { name: string; mime: string }): Promise<{ id: string }>; chunk(o: { id: string; data: string }): Promise<void>; finish(o: { id: string }): Promise<{ uri: string }>; abort(o: { id: string }): Promise<void>;
-  share(o: { uris: string[]; mime: string; app?: string; text?: string }): Promise<void>; apps(o: { ids: string[]; mime: string }): Promise<{ apps: SocialApp[] }>; setSecret(o: { name: string; value: string }): Promise<void>; getSecret(o: { name: string }): Promise<{ value: string }>;
+  share(o: { uris: string[]; mime: string; app?: string; text?: string }): Promise<void>; apps(o: { ids: string[]; mime: string; many: boolean }): Promise<{ apps: SocialApp[] }>; setSecret(o: { name: string; value: string }): Promise<void>; getSecret(o: { name: string }): Promise<{ value: string }>;
   remove(o: { uri: string }): Promise<void>; incoming(): Promise<{ path?: string; mime?: string }>; keepAwake(o: { on: boolean }): Promise<void>;
 }
 const N = registerPlugin<Studio>('Studio'); export const isNative = Capacitor.isNativePlatform();
@@ -12,7 +12,7 @@ export async function saveToGallery(b: Blob, name: string, onP?: (p: number) => 
   try { for (let i = 0; i < b.size; i += S) { await N.chunk({ id, data: await toB64(b.slice(i, i + S)) }); onP?.(Math.min(1, (i + S) / b.size)); } return (await N.finish({ id })).uri; } catch (e) { await N.abort({ id }).catch(() => {}); throw e; }
 }
 /** Which of these apps are on the phone and take this kind of file. */
-export const socialApps = async (ids: string[], mime: string): Promise<SocialApp[]> => (isNative ? (await N.apps({ ids, mime })).apps : []);
+export const socialApps = async (ids: string[], mime: string, many = false): Promise<SocialApp[]> => (isNative ? (await N.apps({ ids, mime, many })).apps : []);
 /** Opens an app with files that are already in the gallery, or the phone's own list when no app is named. */
 export const shareTo = (uris: string[], mime: string, text = '', app = '') => N.share({ uris, mime, text, app });
 export async function shareSaved(uri: string, b: Blob, name: string) { if (isNative) return shareTo([uri], b.type); const f = new File([b], name, { type: b.type }); if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }); else throw new Error('Sharing is not available in this browser.'); }
