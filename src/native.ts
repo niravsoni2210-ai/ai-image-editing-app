@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'; import { toB64 } fr
 export interface SocialApp { id: string; name: string; icon: string }
 interface Studio {
   begin(o: { name: string; mime: string }): Promise<{ id: string }>; chunk(o: { id: string; data: string }): Promise<void>; finish(o: { id: string }): Promise<{ uri: string }>; abort(o: { id: string }): Promise<void>;
-  share(o: { uris: string[]; mime: string; app?: string; text?: string }): Promise<void>; apps(o: { ids: string[]; mime: string; many: boolean }): Promise<{ apps: SocialApp[] }>; setSecret(o: { name: string; value: string }): Promise<void>; getSecret(o: { name: string }): Promise<{ value: string }>;
+  share(o: { uris: string[]; mime: string; app?: string; text?: string }): Promise<void>; apps(o: { ids: string[]; mime: string; many: boolean }): Promise<{ apps: SocialApp[] }>; setSecret(o: { name: string; value: string }): Promise<void>; getSecret(o: { name: string }): Promise<{ value: string }>; pasted(): Promise<{ text: string }>;
   remove(o: { uri: string }): Promise<void>; incoming(): Promise<{ path?: string; mime?: string }>; keepAwake(o: { on: boolean }): Promise<void>;
 }
 const N = registerPlugin<Studio>('Studio'); export const isNative = Capacitor.isNativePlatform();
@@ -18,6 +18,8 @@ export const shareTo = (uris: string[], mime: string, text = '', app = '') => N.
 export async function shareSaved(uri: string, b: Blob, name: string) { if (isNative) return shareTo([uri], b.type); const f = new File([b], name, { type: b.type }); if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }); else throw new Error('Sharing is not available in this browser.'); }
 export const setKey = async (v: string) => { if (isNative) await N.setSecret({ name: 'gemini', value: v }); else sessionStorage.setItem('k', v); };
 export const getKey = async () => (isNative ? (await N.getSecret({ name: 'gemini' })).value : sessionStorage.getItem('k') || '');
+/** What was copied last. Read only when Paste is tapped. */
+export const pasteText = async () => (isNative ? (await N.pasted()).text : navigator.clipboard.readText());
 export const removeSaved = async (uri: string) => { if (isNative) await N.remove({ uri }); };
 export async function secretRoundTrip() { const value = crypto.randomUUID(); await N.setSecret({ name: 'check', value }); const r = await N.getSecret({ name: 'check' }); await N.setSecret({ name: 'check', value: '' }); if (r.value !== value) throw new Error('The stored value did not come back the same.'); }
 export const keepAwake = (on: boolean) => { if (isNative) void N.keepAwake({ on }); };

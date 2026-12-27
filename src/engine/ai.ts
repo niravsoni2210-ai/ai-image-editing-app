@@ -41,7 +41,7 @@ export function composite(base: HTMLCanvasElement, edit: HTMLCanvasElement, p: P
 export class AiError extends Error { /** paid = Google may have done the work, so it counts towards the monthly limit */ constructor(m: string, public status = 0, public paid = false) { super(m); } }
 const CAPPED = /spend(ing)? cap/i;
 export function friendly(status: number, msg: string) {
-  if (/api key/i.test(msg)) return 'Your API key was not accepted. Check it in Settings.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
+  if (/api key/i.test(msg)) return 'Your API key was not accepted. Connect again in Settings, under AI.'; if (status === 403) return 'This API key is not allowed to use the model. Check that billing is on for its Google project.';
   if (status === 429 && CAPPED.test(msg)) return 'Google has paused this key because it is close to the monthly spending limit set for it. Raise that limit in Google AI Studio, under Spend, or carry on next month. Everything made so far is kept.'; if (status === 402 || /credits? (are|is) depleted/i.test(msg)) return 'The prepaid credit on your Google account is used up. Add credit in Google AI Studio, under Billing, then try again. Everything made so far is kept.'; if (status === 429) return 'Google is limiting requests for this key right now. Wait a minute, or check your quota and billing.'; if (status >= 500) return 'Google’s AI service had a problem. Try again shortly.'; return msg || `The AI service returned an error (${status}).`;
 }
 /** Seconds Google asks us to wait when too many requests came in one minute, or 0 when it does not say or it is longer than a minute or so (a daily limit). */

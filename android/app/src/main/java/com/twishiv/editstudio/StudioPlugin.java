@@ -256,6 +256,15 @@ public class StudioPlugin extends Plugin {
         } catch (Exception e) { call.reject("The key could not be stored securely.", e); }
     }
 
+    /** What was copied last, for the Paste button. */
+    @PluginMethod
+    public void pasted(PluginCall call) {
+        ClipboardManager m = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData d = m == null ? null : m.getPrimaryClip();
+        CharSequence t = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).coerceToText(getContext());
+        call.resolve(new JSObject().put("text", t == null ? "" : t.toString()));
+    }
+
     @PluginMethod
     public void getSecret(PluginCall call) {
         String stored = prefs().getString(String.valueOf(call.getString("name")), null);
