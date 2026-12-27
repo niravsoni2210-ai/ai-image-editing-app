@@ -1,4 +1,4 @@
-import { uid } from './canvas'; import { applyStyle, withDur } from './edits'; import { Layer, newLayer, TEXT_STYLES } from './layers'; import { Aspect, Clip, clipDur, docAssets, layout, Music, newVideoDoc, reflow, VideoDoc } from './video'; import { neutral } from './params'; import { useSettings } from '../settings'; import { TUNES } from './tunes';
+import { uid } from './canvas'; import { applyStyle, withDur } from './edits'; import { Layer, newLayer, TEXT_STYLES } from './layers'; import { Aspect, Clip, clipDur, docAssets, layout, Music, newVideoDoc, reflow, VideoDoc, moveFx } from './video'; import { neutral } from './params'; import { useSettings } from '../settings'; import { TUNES } from './tunes';
 interface Line { label: string; text: string; at: 'start' | 'end' | 'all'; y?: number; size?: number }
 /** A ready video: its shape, look, music, cut length in beats, and the words to fill in. */
 export interface Template { id: string; name: string; note: string; aspect: Aspect; style: string; tune: string; beats: number; text: string; lines: Line[] }
@@ -22,7 +22,7 @@ export function applyTemplate(d: VideoDoc, t: Template, words: string[], music: 
 /** A template made from one of the user's own videos: the video itself, with its photos and clips taken out. */
 export interface Own { id: string; name: string; doc: VideoDoc; assets: string[] }
 export function ownTemplate(d: VideoDoc, name: string): Own {
-  const clips = d.clips.map((c): Clip => { const len = clipDur(c); return { id: uid(), asset: '', kind: 'image', name: '', srcDur: 60, vw: 1080, vh: 1920, hasAudio: false, in: 0, out: len, speed: 1, volume: c.voice ? 1 : c.volume, fit: c.fit, zoom: c.zoom, px: c.px, py: c.py, motion: c.motion, adjust: c.adjust, filter: c.filter, trans: c.trans, fx: c.fx, keys: c.keys?.length && !c.ramp ? c.keys.map((k) => ({ ...k, t: (k.t - c.in) / c.speed })) : undefined }; });
+  const clips = d.clips.map((c): Clip => { const len = clipDur(c); return { id: uid(), asset: '', kind: 'image', name: '', srcDur: 60, vw: 1080, vh: 1920, hasAudio: false, in: 0, out: len, speed: 1, volume: c.voice ? 1 : c.volume, fit: c.fit, zoom: c.zoom, px: c.px, py: c.py, motion: c.motion, adjust: c.adjust, filter: c.filter, trans: c.trans, fx: c.ramp && c.fx ? { id: c.fx.id, amount: c.fx.amount } : moveFx(c.fx, (t) => (t - c.in) / c.speed), keys: c.keys?.length && !c.ramp ? c.keys.map((k) => ({ ...k, t: (k.t - c.in) / c.speed })) : undefined }; });
   // Captions, extra clips and recordings belong to the old video, not to its style
   const doc: VideoDoc = { ...newVideoDoc(), aspect: d.aspect, fps: d.fps, clips, layers: d.layers.filter((l) => !l.cap && !l.of && l.kind !== 'clip').map((l) => ({ ...l, on: undefined })), music: d.music, sounds: d.sounds?.filter((s) => s.kind === 'effect').map((s) => ({ ...s, on: undefined })) }; return { id: uid(), name: name.slice(0, 40), doc, assets: docAssets(doc).filter(Boolean) };
 }

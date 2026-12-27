@@ -19,3 +19,9 @@ export const applyFixes = (ls: Layer[], fs: Fix[]): Layer[] => { const m = new M
 export async function findFixes(caps: Layer[], key: string, signal: AbortSignal): Promise<Fix[]> {
   const out: Fix[] = []; for (let i = 0; i < caps.length; i += 120) { const part = caps.slice(i, i + 120); out.push(...readFixes(await askJson(key, proofPrompt(part.map(flat)), { type: 'object', properties: { fixes: { type: 'array', items: { type: 'object', properties: { line: { type: 'integer' }, why: { type: 'string' }, text: { type: 'string' } }, required: ['line', 'why', 'text'] } } }, required: ['fixes'] }, signal, true), part)); } return out;
 }
+/** Puts one word or phrase in the place of another, whatever its capitals. whole = not inside longer words. Titles are left alone unless asked. */
+export function replaceIn(ls: Layer[], find: string, to: string, o: { whole?: boolean; titles?: boolean } = {}): { layers: Layer[]; count: number; hits: string[] } {
+  const q = find.trim(), hits: string[] = []; let count = 0; if (!q) return { layers: ls, count, hits }; const body = q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('\\s+'), re = new RegExp(o.whole ? `(?<![\\p{L}\\p{N}\\p{M}])${body}(?![\\p{L}\\p{N}\\p{M}])` : body, 'giu');
+  const layers = ls.flatMap((l) => { if (l.kind !== 'text' || (!l.cap && !o.titles)) return [l]; let n = 0; const text = l.text.replace(re, () => { n++; return to.trim(); }); if (!n) return [l]; count += n; const neat = text.replace(/[^\S\n]+/g, ' ').replace(/ +([.,!?;:।])/g, '$1').split('\n').map((s) => s.trim()).filter(Boolean).join('\n'); hits.push(neat); if (!neat) return []; const now = split(neat); return [{ ...l, text: neat, words: l.words && refit(split(l.text), l.words, now), ...(l.kin?.keys && now.length !== split(l.text).length && { kin: { ...l.kin, keys: undefined } }) }]; });
+  return { layers, count, hits };
+}
