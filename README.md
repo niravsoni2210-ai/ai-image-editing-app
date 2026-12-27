@@ -17,11 +17,11 @@ Everything except the AI tools works with no internet and no key. When AI cannot
 - **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.
 - **Templates**: eight ready videos with words, music and cuts on the beat, and any video of your own saved as a template to fill with other photos and clips.
 - **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak. Longer texts become several clips with one chosen voice throughout.
-- **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out.
+- **Captions**: automatic, styled, word highlight, bulk edit, translation, two languages, and .srt files in and out. Without AI: type the words and tap along while the video plays, or let the phone place them by the pauses.
 - **Create from an idea**: script, voice, pictures or footage and music, opened in the editor.
 - **Reels**: eight kinds, with a big opening title, fast cuts, word-by-word captions, a built-in tune, post text with hashtags, and suggested ideas.
 - **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
-- **Long video to shorts**: finds the best parts of a talk of up to an hour and a half, keeps the frame on the speaker, adds a title and word-by-word captions, and saves them all in one go.
+- **Long video to shorts**: finds the best parts of a talk of up to an hour and a half, keeps the frame on the speaker, adds a title and word-by-word captions, and saves them all in one go. Without AI, the phone can pick lively stretches by their sound instead; those have no captions.
 - **Film yourself**: the camera with your script scrolling next to it, several takes, straight into the editor. Takes are kept if the app closes.
 - **Auto edit**: for a video of somebody talking. Adds captions, pictures of what is said, zooms, sounds and quiet music. The plan and the price are shown before the pictures are made.
 - **Eye contact**: turns the eyes of someone who reads beside the camera towards it, on the phone.
@@ -34,8 +34,8 @@ Everything except the AI tools works with no internet and no key. When AI cannot
 - **Saved people**: an invented character with a fixed face and voice can play in other dramas.
 - **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language, with an invented voice for each speaker.
 - **For reels**: keep the person in view in any shape, pulse, flash or shake on the beat, and a guide that shows where app buttons cover the picture.
-- **Hide faces**: covers every face in a video or photo, or any spot you choose, with squares, blur or a solid shape that follows along. Done on the phone.
-- **Several cameras**: two to four recordings of the same scene are lined up by their sound. Tap a camera to cut to it, or let the app switch in the pauses.
+- **Hide faces**: covers every face in a video or photo, also turned away or in something placed on top, or any spot you choose, with squares, blur or a solid shape that follows along. Done on the phone.
+- **Several cameras**: two to four recordings of the same scene are lined up by their sound, music included. Tap a camera to cut to it, or let the app switch in the pauses.
 - **Best moments**: picks the sharp, lively parts and the faces from many photos and clips and cuts them to music, on the phone.
 - **Change a clip with words**: remove or add something, or change the style of up to ten seconds of a clip. The price is shown first, and the original stays.
 - **Swipe post**: up to twenty numbered pictures with words, or one wide photo over several pages.

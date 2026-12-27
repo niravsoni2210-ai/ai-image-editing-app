@@ -1,4 +1,4 @@
-import { Known, sameVoices } from './voices'; import { toB64, uid } from './canvas'; import { Layer, newLayer } from './layers'; import { askJson, SCRIPT_PRICE, transcribe, Word } from './ai'; import { activeSlots, layout, soundtrack, VideoDoc } from './video';
+import { speechParts } from './soundfx'; import { Known, sameVoices } from './voices'; import { toB64, uid } from './canvas'; import { Layer, newLayer } from './layers'; import { askJson, SCRIPT_PRICE, transcribe, Word } from './ai'; import { activeSlots, layout, soundtrack, VideoDoc } from './video';
 export const CAPTION_PRICE_PER_MIN = 0.0032; // Google price list, checked 2026-12-24
 const RATE = 16000, PART = 300;
 export function wav(s: Float32Array, rate: number) {
@@ -37,6 +37,28 @@ function spread(ws: string[], heard: Word[], dur: number): Word[] {
   const total = ws.reduce((s, w) => s + w.length, 0); if (!total) return []; const h = heard.length ? heard : [{ text: 'x', start: 0, end: dur }], ht = h.reduce((s, w) => s + w.text.length, 0) || 1;
   const at = (f: number, end: boolean) => { let c = 0; for (const w of h) { const n = c + w.text.length / ht; if (end ? f <= n + 1e-9 : f < n - 1e-9) return w.start + (w.end - w.start) * Math.max(0, Math.min(1, (f - c) / (n - c || 1))); c = n; } return h[h.length - 1].end; };
   let c = 0; return ws.map((text) => { const a = at(c / total, false); c += text.length; return { text, start: a, end: Math.max(a, at(c / total, true)) }; });
+}
+/** Roughly how long a piece of text takes to say, in letters. Figures are said as words. */
+const sayLen = (t: string) => [...t].reduce((n, c) => n + (/\d/.test(c) ? 5 : /[\p{L}\p{M}]/u.test(c) ? (/[\u2e80-\ud7ff]/.test(c) ? 3 : /\p{M}/u.test(c) ? 0.6 : 1) : 0), 0) + t.split(/\s+/).filter(Boolean).length;
+/** Puts a typed text on the spoken parts of a sound without knowing what is said: sentences and clauses end where there is a pause, as far as their length allows. */
+export function timeText(text: string, parts: [number, number][], dur: number): Word[] {
+  const units = text.split(/\n+/).flatMap((l) => l.split(/(?<=[.!?।…,;:،、。！？]["'”’]?)\s+/)).map((u) => u.trim()).filter((u) => /[\p{L}\p{N}]/u.test(u)).map((u) => ({ ws: u.split(/\s+/), len: sayLen(u), stop: !/[,;:،、]["'”’]?$/.test(u) })), n = units.length; if (!n) return [];
+  const ps = parts.length ? parts : [[0, dur] as [number, number]], talk = ps.reduce((s, [a, b]) => s + b - a, 0), step = Math.max(0.1, talk / 4000), at: { t: number; c: number; gap: number; after: number }[] = [{ t: ps[0][0], c: 0, gap: 0, after: ps[0][0] }]; // places where a piece may end: time, speech so far, the pause there, where speech goes on
+  let c0 = 0; ps.forEach(([a, b], i) => { for (let t = a + step; t < b - step / 2; t += step) at.push({ t, c: c0 + t - a, gap: 0, after: t }); c0 += b - a; at.push({ t: b, c: c0, gap: Math.min(0.8, (ps[i + 1]?.[0] ?? b + 0.8) - b), after: ps[i + 1]?.[0] ?? b }); });
+  const m = at.length, rest = new Float64Array(m); for (let i = 1; i < m; i++) rest[i] = rest[i - 1] + at[i].gap; const k = talk / units.reduce((s, u) => s + u.len, 0); let was = new Float64Array(m).fill(Infinity); was[0] = 0; const from: Int32Array[] = [];
+  for (const u of units) { const now = new Float64Array(m).fill(Infinity), f = new Int32Array(m), E = u.len * k, lo = E * 0.25, hi = E * 3 + 1.5; let q0 = 0; for (let j = 1; j < m; j++) { while (at[j].c - at[q0].c > hi) q0++; for (let q = q0; q < j && at[j].c - at[q].c >= lo; q++) { if (was[q] === Infinity) continue; const v = was[q] + ((at[j].c - at[q].c - E) / (E * 0.3 + 0.2)) ** 2 + (rest[j - 1] - rest[q]) * 3 - at[j].gap * (u.stop ? 5 : 2); if (v < now[j]) { now[j] = v; f[j] = q; } } } from.push(f); was = now; }
+  if (was[m - 1] === Infinity) return spread(units.flatMap((u) => u.ws), ps.map(([start, end]) => ({ text: 'x'.repeat(Math.max(1, Math.round((end - start) * 20))), start, end })), dur);
+  const out: Word[][] = []; for (let i = n - 1, j = m - 1; i >= 0; i--) { const q = from[i][j], a = at[q].after, b = at[j].t, inner = ps.map(([x, y]): [number, number] => [Math.max(x, a), Math.min(y, b)]).filter(([x, y]) => y - x > 0.02); out.unshift(spread(units[i].ws, (inner.length ? inner : [[a, Math.max(a, b)] as [number, number]]).map(([start, end]) => ({ text: 'x'.repeat(Math.max(1, Math.round((end - start) * 20))), start, end })), dur)); j = q; } return out.flat();
+}
+/** The pieces to tap along to: whole sentences, and lines the person broke themselves. */
+export const tapLines = (text: string) => text.split(/\n+/).flatMap((l) => l.split(/(?<=[.!?।…。！？]["'”’]?)\s+/)).map((q) => q.trim()).filter((q) => /[\p{L}\p{N}]/u.test(q));
+/** Words timed from a tap at the start of each sentence. A tap comes a little late or early, so it moves to where speech begins close by. Sentences without a tap share what is left. */
+export function tapText(lines: string[], taps: number[], parts: [number, number][], dur: number): Word[] {
+  const at = taps.map((t) => { const near = parts.map((p) => p[0]).filter((a) => a > t - 0.7 && a < t + 0.25).sort((a, b) => Math.abs(a - t + 0.2) - Math.abs(b - t + 0.2))[0]; return near ?? Math.max(0, t - 0.2); }).map((t, i, l) => (i ? Math.max(t, l[i - 1] + 0.05) : t));
+  return at.flatMap((a, i) => { const b = Math.max(a + 0.1, at[i + 1] ?? dur), own = parts.map(([x, y]): [number, number] => [Math.max(x, a), Math.min(y, b)]).filter(([x, y]) => y - x > 0.05); return timeText(i === at.length - 1 ? lines.slice(i).join(' ') : lines[i], own.length ? own : [[a, Math.min(b, a + sayLen(lines[i]) / 13)]], b); });
+}
+export async function typedCaptions(d: VideoDoc, text: string, signal: AbortSignal, taps?: number[]): Promise<Layer[]> {
+  const { slots, total } = layout(d), s = await soundtrack({ ...d, music: null, sounds: d.sounds?.filter((q) => q.kind === 'voice') }, RATE, signal), wide = d.aspect === '16:9', parts = speechParts(s, RATE, 0.15, 0.02); return toLines(taps?.length ? tapText(tapLines(text), taps, parts, total) : timeText(text, parts, total), wide ? 38 : 24).map((c) => ({ ...capLayer(c.text, c.start, Math.min(total, c.end), wide, undefined, c.words), of: activeSlots(slots, c.start).at(-1)?.clip.id }));
 }
 export const capLayer = (text: string, start: number, end: number, wide: boolean, like?: Layer, words?: [number, number][]): Layer => ({ ...newLayer(uid(), 'text', text), size: wide ? 0.065 : 0.06, y: wide ? 0.86 : 0.78, box: 'solid', shadow: false, anim: 'none', ...(like ? capStyle(like) : {}), start, end, cap: true, words });
 /** Everything about a caption except its words and timing. */
