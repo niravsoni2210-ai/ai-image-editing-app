@@ -39,7 +39,7 @@ describe('AI replies', () => {
   it('ignores the echoed input picture', () => expect(findMedia({ steps: [{ type: 'user_input', content: [{ type: 'image', data: 'IN' }] }] }, 'image')).toBeNull());
   it('uses the last finished picture', () => expect(findMedia({ steps: [{ type: 'model_output', content: [{ type: 'image', data: 'A' }, { type: 'image', data: 'B', mime_type: 'image/png' }] }] }, 'image')?.data).toBe('B'));
   it('survives junk', () => { for (const j of [null, {}, { steps: [] }, { steps: [{ type: 'model_output' }] }]) expect(findMedia(j, 'video')).toBeNull(); });
-  it('explains errors', () => { expect(friendly(400, 'API key not valid')).toMatch(/not accepted/); expect(friendly(429, '')).toMatch(/limiting/); expect(friendly(503, 'x')).toMatch(/Try again/); });
+  it('explains errors', () => { expect(friendly(400, 'API key not valid')).toMatch(/not accepted/); expect(friendly(429, '')).toMatch(/limiting/); expect(friendly(402, 'Your prepayment credits are depleted. Please go to…')).toMatch(/credit on your Google account is used up/); expect(friendly(429, 'Your prepayment credits are depleted.')).toMatch(/used up/); expect(friendly(503, 'x')).toMatch(/Try again/); });
 });
 describe('gaps inside a tapped object', () => {
   const ring = () => { const m = new Float32Array(2500); for (let y = 10; y < 40; y++) for (let x = 10; x < 40; x++) m[y * 50 + x] = x >= 18 && x < 32 && y >= 18 && y < 32 ? 0 : 1; return m; };
