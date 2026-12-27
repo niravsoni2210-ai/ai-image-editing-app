@@ -10,6 +10,8 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 
 ## What it does
 
+Everything except the AI tools works with no internet and no key. When AI cannot be used, the app opens on the ordinary tools.
+
 - **Photos**: edit one named part with AI (hair, clothes, a tapped object), light and colour, looks and colour tables (LUT), curves, heal and touch-ups, reshape, automatic make-up and face shaping, RAW camera files, lens blur, perspective, backdrop removal and new scenes, AI expand, AI restyle, text, stickers, ready designs, frames, collage and batch editing.
 - **Video**: trim, split, speed curves, smooth slow motion (new in-between frames), freeze, reverse, steady, 15 effects, 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
 - **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.

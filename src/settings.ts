@@ -8,6 +8,10 @@ export const useSettings = create<St>()(persist((set, get) => ({ model: 'gemini-
 export const spent = () => { const s = useSettings.getState(); return s.month === month() ? s.spend : 0; };
 export const overCap = (usd: number) => { const s = useSettings.getState(); return s.cap > 0 && spent() + usd > s.cap + 1e-9; };
 export const useKey = create<{ key: string; ready: boolean; load: () => Promise<void>; save: (k: string) => Promise<void> }>((set) => ({ key: '', ready: false, load: async () => { let key = ''; try { key = await getKey(); } catch { /* unreadable after a restore: ask again */ } set({ key, ready: true }); }, save: async (k) => { await setKey(k); set({ key: k }); } }));
+const useNet = create(() => ({ on: navigator.onLine })); for (const e of ['online', 'offline']) globalThis.addEventListener?.(e, () => useNet.setState({ on: navigator.onLine }));
+/** Whether AI can work at all right now: there is a key and a connection. Screens open on something that works either way. */
+export const aiOn = () => !!useKey.getState().key && useNet.getState().on;
+export const useAi = () => { const key = useKey((s) => !!s.key), on = useNet((s) => s.on); return { on: key && on, offline: !on }; };
 /** Files the library uses. They stay even when no project refers to them. */
 export const libraryAssets = () => { const s = useSettings.getState(); return [...s.luts.map((l) => l.id), ...s.fonts.map((f) => f.asset), ...(s.brand.logo ? [s.brand.logo.asset] : []), ...s.cast.flatMap((a) => (a.pic ? [a.pic.asset] : [])), ...s.templates.flatMap((t) => t.assets)]; };
 meter.charge = (usd) => useSettings.getState().charge(usd);
