@@ -25,6 +25,8 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Eye contact**: turns the eyes of someone who reads beside the camera towards it, on the phone.
 - **Voice and music apart**: keep only the voice or only the rest of a sound, on the phone.
 - **Picture from words**: a new picture from a description, with up to two photos as a guide.
+- **Speak instead of typing**: say what you want, in any language, wherever the AI takes a description. The words appear in the box first, so they can be corrected.
+- **Wrong words in captions**: the AI points out words that were probably heard wrong. You choose which to correct.
 - **Second photo**: put on the clothes, add the product or copy the style from another photo.
 - **HDR video**: colours of HDR10 and HLG clips are corrected instead of washed out.
 - **Saved people**: an invented character with a fixed face and voice can play in other dramas.
