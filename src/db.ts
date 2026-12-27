@@ -1,6 +1,8 @@
 import { DBSchema, openDB } from 'idb'; import { libraryAssets } from './settings';
 import type { PhotoDoc } from './engine/photo'; import type { VideoDoc } from './engine/video'; import type { Draft } from './engine/story';
-export interface Project { id: string; kind: 'photo' | 'video' | 'story'; name: string; created: number; updated: number; thumb?: Blob; photo?: PhotoDoc; video?: VideoDoc; draft?: Draft; assets: string[] }
+export interface Project { id: string; kind: 'photo' | 'video' | 'story'; name: string; created: number; updated: number; thumb?: Blob; photo?: PhotoDoc; video?: VideoDoc; draft?: Draft; assets: string[]; versions?: Version[] }
+/** A state of a project that was kept on purpose. */
+export interface Version { id: string; name: string; at: number; photo?: PhotoDoc; video?: VideoDoc; assets: string[] } export const VERSIONS_MAX = 20;
 interface S extends DBSchema { projects: { key: string; value: Project; indexes: { updated: number } }; assets: { key: string; value: { id: string; blob: Blob; name: string; at: number } } }
 const db = openDB<S>('edit-studio', 1, { upgrade(d) { d.createObjectStore('projects', { keyPath: 'id' }).createIndex('updated', 'updated'); d.createObjectStore('assets', { keyPath: 'id' }); } });
 export const putAsset = async (blob: Blob, name = '') => { const id = crypto.randomUUID(); try { await (await db).put('assets', { id, blob, name, at: Date.now() }); } catch (e) { if ((e as Error).name === 'QuotaExceededError') throw new Error('The phone is out of storage space. Free some space and try again.'); throw e; } return id; };
@@ -9,6 +11,8 @@ export const getAsset = async (id: string) => { const a = await (await db).get('
 export const hasAsset = async (id: string) => !!(await (await db).getKey('assets', id)); export const putAssetAs = async (id: string, blob: Blob, name: string) => { try { await (await db).put('assets', { id, blob, name, at: Date.now() }); } catch (e) { if ((e as Error).name === 'QuotaExceededError') throw new Error('The phone is out of storage space. Free some space and try again.'); throw e; } };
 export const dropAsset = async (id: string) => (await db).delete('assets', id);
 export const saveProject = async (p: Project) => { await (await db).put('projects', p); };
+/** Changes a stored project in one step, so two changes at the same time cannot undo each other. The files of kept versions stay in its list. */
+export async function changeProject(id: string, f: (p: Project) => Project) { const tx = (await db).transaction('projects', 'readwrite'), p = await tx.store.get(id); if (p) { const n = f(p); await tx.store.put({ ...n, assets: [...new Set([...n.assets, ...(n.versions || []).flatMap((v) => v.assets)])] }); } await tx.done; }
 export const getProject = async (id: string) => (await db).get('projects', id);
 export const listProjects = async () => (await (await db).getAllFromIndex('projects', 'updated')).reverse();
 export async function deleteProject(id: string) { const d = await db; await d.delete('projects', id); await sweep(); }

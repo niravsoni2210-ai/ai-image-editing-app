@@ -14,7 +14,7 @@ export async function findPerson(c: Clip, signal: AbortSignal, onP: (p: number) 
       if (!fs.length && t - searched >= 0.99) { searched = t; for (const q of [short, short / 2]) { if (fs.length) break; const nx = Math.ceil((w - q) / (q * 0.6)) + 1, ny = Math.ceil((h - q) / (q * 0.6)) + 1; for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) fs.push(...await look(nx > 1 ? (w - q) * k / (nx - 1) : 0, ny > 1 ? (h - q) * j / (ny - 1) : 0, q)); } }
       const p = fs.length ? chooseFace(fs, last, t) : null; if (p) { out.push({ t, ...p }); searched = -9; } } onP(i / ts.length); await new Promise((r) => setTimeout(r)); } } finally { input.dispose(); } return out;
 }
-const spotOf = (f: Face, ar: number) => ({ x: (f[234][0] + f[454][0]) / 2, y: (f[10][1] + f[152][1]) / 2, size: faceSize(f, ar), h: (f[152][1] - f[10][1]) / 2 });
+export const spotOf = (f: Face, ar: number) => ({ x: (f[234][0] + f[454][0]) / 2, y: (f[10][1] + f[152][1]) / 2, size: faceSize(f, ar), h: (f[152][1] - f[10][1]) / 2 });
 /** Camera moves that keep the person in view without chasing every nod: still while they stay put, a glide when they walk, and a jump where the footage itself cuts to somewhere else. */
 export function steadyPath(ps: Spot[]): Spot[] {
   const shots: Spot[][] = []; for (const p of ps) { const s = shots.at(-1), l = s?.at(-1); if (l && Math.hypot(p.x - l.x, p.y - l.y) < 0.16) s!.push(p); else shots.push([p]); }

@@ -32,6 +32,12 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 - **Saved people**: an invented character with a fixed face and voice can play in other dramas.
 - **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language, with an invented voice for each speaker.
 - **For reels**: keep the person in view in any shape, pulse, flash or shake on the beat, and a guide that shows where app buttons cover the picture.
+- **Hide faces**: covers every face in a video or photo, or any spot you choose, with squares, blur or a solid shape that follows along. Done on the phone.
+- **Several cameras**: two to four recordings of the same scene are lined up by their sound. Tap a camera to cut to it, or let the app switch in the pauses.
+- **Best moments**: picks the sharp, lively parts and the faces from many photos and clips and cuts them to music, on the phone.
+- **Change a clip with words**: remove or add something, or change the style of up to ten seconds of a clip. The price is shown first, and the original stays.
+- **Swipe post**: up to twenty numbered pictures with words, or one wide photo over several pages.
+- **Balance all sound, versions and alignment lines**: speech on top in one tap, states of a project to come back to, and lines that show what is in line.
 - **Projects**: autosave, backup and restore, brand kit and own fonts.
 
 RAW: Canon's compact format (C-RAW), Sigma and damaged files open as the full-size picture the camera stored in them; other RAW files are developed from the sensor data.
