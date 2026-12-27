@@ -141,3 +141,13 @@ export function maskBounds(m: HTMLCanvasElement): { x: number; y: number; w: num
   let a = 1e9, b = 1e9, e = -1, f = -1; for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (d[(j * c.width + i) * 4 + 3] > 8) { a = Math.min(a, i); e = Math.max(e, i); b = Math.min(b, j); f = Math.max(f, j); }
   return e < 0 ? null : { x: a / c.width, y: b / c.height, w: (e - a + 1) / c.width, h: (f - b + 1) / c.height };
 }
+
+/** The people a photo is about: the largest one and everybody at least a third as large. 1 = part of them. Nothing when nobody is large enough. */
+export function mainPeople(masks: ArrayLike<number>[], w: number, h: number): Uint8Array | null {
+  const seen = new Uint8Array(w * h), all: number[][] = []; for (let s = 0; s < w * h; s++) { if (seen[s] || masks[0][s] >= 0.5) continue; const q = [s]; seen[s] = 1; for (let k = 0; k < q.length; k++) { const i = q[k], x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !seen[j] && masks[0][j] < 0.5) { seen[j] = 1; q.push(j); } } all.push(q); }
+  const top = Math.max(0, ...all.map((q) => q.length)); if (top < w * h * 0.03) return null; const o = new Uint8Array(w * h); for (const q of all) if (q.length > top * 0.34) for (const i of q) o[i] = 1; return o;
+}
+/** Everything but those people, as a mask, with a small margin so that their hair and edges stay as they are. */
+export function aroundPeople(seg: Seg, W: number, H: number): HTMLCanvasElement | null {
+  const m = mainPeople(seg.masks, seg.w, seg.h); if (!m) return null; const near = box(Float32Array.from(m), seg.w, seg.h, Math.max(1, Math.round(seg.w / 90))), im = new ImageData(seg.w, seg.h); for (let i = 0; i < m.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255 * (1 - clamp(near[i] * 3, 0, 1)); } const s = mk(seg.w, seg.h), c = mk(W, H), x = ctx(c); ctx(s).putImageData(im, 0, 0); x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, W, H); return c;
+}

@@ -13,7 +13,7 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 Everything except the AI tools works with no internet and no key. When AI cannot be used, the app opens on the ordinary tools.
 
 - **Photos**: edit one named part with AI (hair, clothes, a tapped object), light and colour, looks and colour tables (LUT), curves, heal and touch-ups, reshape, automatic make-up and face shaping, RAW camera files, lens blur, perspective, backdrop removal and new scenes, AI expand, AI restyle, text, stickers, ready designs, frames, collage and batch editing.
-- **Video**: trim, split, speed curves, smooth slow motion (new in-between frames), freeze, reverse, steady, 15 effects, 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
+- **Video**: trim, split, speed curves, smooth slow motion (new in-between frames), freeze, reverse, steady, 39 effects (on a whole clip or only a part), 12 transitions, keyframes, green screen, person cut-out, overlays with blend modes and masks, text that follows an object, beat markers, pause removal, styles and an editing assistant (Ask AI).
 - **Sound**: several tracks, voice recording, sound effects, voice changer, noise reduction, even loudness, read aloud, eight built-in tunes made on the phone and AI music.
 - **Templates**: eight ready videos with words, music and cuts on the beat, and any video of your own saved as a template to fill with other photos and clips.
 - **Talking presenter**: an invented person says the typed words. It never takes a photo, so nobody real can be made to speak. Longer texts become several clips with one chosen voice throughout.
@@ -31,6 +31,13 @@ Everything except the AI tools works with no internet and no key. When AI cannot
 - **Wrong words in captions**: the AI points out words that were probably heard wrong. You choose which to correct.
 - **Second photo**: put on the clothes, add the product or copy the style from another photo.
 - **HDR video**: colours of HDR10 and HLG clips are corrected instead of washed out.
+- **Moving text**: its own way in, way out and loop, each with its own time. Big key words: the important words of a title or caption are picked on the phone, made larger and arrive one after another.
+- **45 sound effects**, worked out on the phone, in five groups.
+- **Kits**: the colours, title style, caption style, look and music of one video, used on the next with one tap.
+- **Find and replace** in captions, and in titles too when asked. The timing stays.
+- **For you**: improvements that fit the open photo, each shown small first. On the phone, free.
+- **Remove people behind, remove reflections**: one tap with AI. The people the photo is about keep their own pixels when others are taken out.
+- **Best of similar photos**: puts photos of the same thing together and marks the sharpest with open eyes. Nothing is deleted.
 - **Saved people**: an invented character with a fixed face and voice can play in other dramas.
 - **Cut by words**: strike words or "um" sounds out of the text and they leave the video too. Also speaks a video in another language, with an invented voice for each speaker.
 - **For reels**: keep the person in view in any shape, pulse, flash or shake on the beat, and a guide that shows where app buttons cover the picture.
