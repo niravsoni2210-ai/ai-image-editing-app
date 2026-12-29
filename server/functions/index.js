@@ -16,7 +16,10 @@ async function ask(me, req, res) {
   // Stopped by the person: Google may still charge for it, and so the credits stay used. A failure on this side is free.
   catch { await money.settle(me.uid, job, gone ? p.hold : 0, p.hold); if (gone) return; throw new Refused('The AI service could not be reached. You were not charged. Please try again.', 502, 'google'); }
   if (!r.ok) { const left = await money.settle(me.uid, job, 0, 0), m = (Array.isArray(j) ? j[0] : j)?.error?.message || ''; const bad = outside(r.status, m); if (bad) throw bad; res.set('x-units', String(left)); return res.status(r.status).json({ error: { message: m } }); }
-  const v = media(j, 'video'); if (v?.uri) await money.own(me.uid, money.fileId(v.uri)); const left = await money.settle(me.uid, job, p.real(j), billed(j)); res.set('x-units', String(left)); return res.json(j);
+  const v = media(j, 'video'); if (v?.uri) await money.own(me.uid, money.fileId(v.uri)); const left = await money.settle(me.uid, job, p.real(j), billed(j)); res.set('x-units', String(left));
+  // Google insists on keeping requests for clips. It is told to delete this one now; the clip itself stays until it is fetched.
+  if (j?.id) { await fetch(`${GOOGLE}/v1beta/interactions/${encodeURIComponent(j.id)}`, { method: 'DELETE', headers: head(), signal: AbortSignal.timeout(10000) }).then((x) => { if (!x.ok) console.error('A stored request was not deleted', x.status); }).catch(() => console.error('A stored request was not deleted')); delete j.id; }
+  return res.json(j);
 }
 async function upload(me, req, res) {
   proven(me); const type = req.get('content-type') || ''; if (!/^multipart\/related; ?boundary=/.test(type) || !req.rawBody?.length) throw new Refused('This is not a clip.'); if (req.rawBody.length > 30e6) throw new Refused('This clip is too large. Choose a shorter part.', 413); await money.mayUpload(me.uid);

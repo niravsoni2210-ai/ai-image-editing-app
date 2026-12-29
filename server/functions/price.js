@@ -26,7 +26,7 @@ const textCost = (j, guess, at) => { const u = j?.usage, [a, b] = textRate(at); 
 /** What Google bills for an answer, also when nothing useful came back. Counts towards the limit for the day, whoever pays. */
 export const billed = (j, at) => (j?.usage ? textCost(j, 0, at) : 0);
 /** Checks a request and rebuilds it from the parts that are allowed. hold = what the person must have, most = the most it can come to, real(answer) = what they pay in the end; 0 when there was no result. */
-export function plan(q, at = Date.now()) { const p = check(q, at); return { most: p.hold, ...p, body: { ...p.body, store: false } }; } // store: false = Google does not keep the request
+export function plan(q, at = Date.now()) { const p = check(q, at); return { most: p.hold, ...p, body: { ...p.body, ...(p.body.response_format?.delivery !== 'uri' && { store: false }) } }; } // store: false = Google does not keep the request. It refuses that for clips
 function check(q, at) {
   const f = q?.response_format || {}, m = q?.model;
   if (Object.hasOwn(IMAGE, m)) {

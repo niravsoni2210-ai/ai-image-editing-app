@@ -8,6 +8,10 @@ describe('the server and the app agree', () => {
   it('on the longest clip', () => { expect(price.plan(video(filmSeconds(99, true))).hold).toBeCloseTo(1.05); expect(() => price.plan(video(16))).toThrow(); });
   it('on a clip that comes back without a length', () => expect(price.plan(video(5)).real({ steps: [{ type: 'model_output', content: [{ type: 'video', uri: 'x' }] }] })).toBeCloseTo(0.35));
 });
+describe('what Google keeps', () => {
+  it('is nothing, but for clips, where it insists', () => { expect(price.plan(video(5)).body.store).toBeUndefined(); expect(price.plan({ model: ai.SCRIPT_MODEL, input: 'x', response_format: { type: 'text', mime_type: 'application/json', schema: {} } }).body.store).toBe(false); });
+  it('and the app deletes that at once', async () => { const log: string[] = []; vi.stubGlobal('fetch', async (u: string, o?: { method?: string; body?: string }) => { log.push(`${o?.method || 'GET'} ${u.split('/v1beta')[1]}${/"store":false/.test(o?.body || '') ? ' not stored' : ''}`); return new Response(u.includes(':download') ? 'x' : JSON.stringify(u.includes('/files/') ? { state: 'ACTIVE' } : { id: 'v1_a', steps: [{ type: 'model_output', content: [{ type: 'video', uri: 'https://x/v1beta/files/c1' }] }] })); }); await ai.makeVideo({ key: 'k', prompt: 'A boat', aspect: '9:16', seconds: 3, signal: new AbortController().signal, onStatus: () => {} }); vi.unstubAllGlobals(); expect(log.filter((x) => /interactions/.test(x))).toEqual(['POST /interactions', 'DELETE /interactions/v1_a']); });
+});
 describe('signing in', () => {
   it('says what went wrong, never in code', () => { expect(authWords({ code: 'auth/invalid-credential', message: 'x' })).toBe('The address or password is not right.'); expect(authWords({ message: 'activity is cancelled by the user' })).toBe(''); expect(authWords({ code: 'auth/network-request-failed' })).toMatch(/internet/); expect(authWords(new Error('java.lang.Whatever: 17'))).toBe('Signing in did not work. Please try again.'); });
   it('without a server prices stay in dollars', () => expect(money(0.001)).toBe('$0.01'));
