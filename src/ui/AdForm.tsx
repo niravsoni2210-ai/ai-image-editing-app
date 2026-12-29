@@ -1,4 +1,4 @@
-import { ImagePlus, X } from 'lucide-react'; import { Ad, AD_PHOTOS } from '../engine/own'; import { importFile } from '../engine/canvas'; import { putAsset } from '../db'; import { useSettings } from '../settings'; import { fail, IB, pick, toast } from './common'; import { Thumb } from './StoryStudio';
+import { ImagePlus, X } from './icons'; import { Ad, AD_PHOTOS } from '../engine/own'; import { importFile } from '../engine/canvas'; import { putAsset } from '../db'; import { useSettings } from '../settings'; import { fail, IB, pick, toast } from './common'; import { Thumb } from './StoryStudio';
 export const newAd = (): Ad => { const { logo, colors } = useSettings.getState().brand; return { name: '', points: '', offer: '', action: '', photos: [], ...(logo ? { logo } : {}), ...(colors[0] ? { color: colors[0] } : {}) }; };
 export const adReady = (a: Ad) => a.photos.length > 0 && a.name.trim().length > 1 && a.points.trim().length > 3;
 /** What an advert is made from: photos of the real product and the facts about it. */

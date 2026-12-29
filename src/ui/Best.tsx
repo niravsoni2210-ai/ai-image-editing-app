@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'; import { ArrowLeft, Images, Star } from 'lucide-react'; import { alike, judge, lookAt, Shot, unsure, Verdict } from '../engine/best'; import { decode, importFile, scaled, toBlob } from '../engine/canvas'; import { keepAwake } from '../native'; import { createPhoto, createVideo } from './Home'; import { Busy, Empty, fail, IB, Job, log, pick, Sheet, toast, useApp, useBack } from './common';
+import { useEffect, useRef, useState } from 'react'; import { ArrowLeft, Images, Star } from './icons'; import { alike, judge, lookAt, Shot, unsure, Verdict } from '../engine/best'; import { decode, importFile, scaled, toBlob } from '../engine/canvas'; import { keepAwake } from '../native'; import { createPhoto, createVideo } from './Home'; import { Busy, Empty, fail, IB, Job, log, pick, Sheet, toast, useApp, useBack } from './common';
 interface Pic { f: File; u: string; s: Shot }
 const MOST = 200;
 /** Puts photos that show the same thing together and marks the best of each. Nothing is deleted. */

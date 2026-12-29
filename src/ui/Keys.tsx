@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Diamond } from 'lucide-react'; import { keyNear } from '../engine/keys'; import { IB } from './common';
+import { ChevronLeft, ChevronRight, Diamond } from './icons'; import { keyNear } from '../engine/keys'; import { IB } from './common';
 /** Add, remove and step between keyframes. `at` and key times share one clock; onJump gets a time on it. */
 export function KeyRow({ keys, at, onAdd, onRemove, onJump, onClear }: { keys?: { t: number }[]; at: number; onAdd: () => void; onRemove: (t: number) => void; onJump: (t: number) => void; onClear: () => void }) {
   const here = keyNear(keys, at), prev = keys?.filter((k) => k.t < at - 0.07).at(-1), next = keys?.find((k) => k.t > at + 0.07);

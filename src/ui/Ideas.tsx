@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'; import { Undo2 } from 'lucide-react'; import { scaled } from '../engine/canvas'; import type { Seg } from '../engine/mask'; import { PhotoDoc, renderPhoto } from '../engine/photo'; import { factsOf, ideas, tapIdea, withIdeas } from '../engine/suggest'; import { Busy, log } from './common';
+import { useEffect, useMemo, useRef, useState } from 'react'; import { Undo2 } from './icons'; import { scaled } from '../engine/canvas'; import type { Seg } from '../engine/mask'; import { PhotoDoc, renderPhoto } from '../engine/photo'; import { factsOf, ideas, tapIdea, withIdeas } from '../engine/suggest'; import { Busy, log } from './common';
 /** One-tap improvements that suit the open photo, each with a small preview of it. Everything is worked out on the phone. */
 export function IdeasPanel({ src, seg, busy, doc, set }: { src: HTMLCanvasElement | null; seg: Seg | null; busy: boolean; doc: PhotoDoc; set: (d: PhotoDoc) => void }) {
   const [start, setStart] = useState(doc), [on, setOn] = useState<string[]>([]), mine = useRef<PhotoDoc>(doc), [th, setTh] = useState<Record<string, string>>({});

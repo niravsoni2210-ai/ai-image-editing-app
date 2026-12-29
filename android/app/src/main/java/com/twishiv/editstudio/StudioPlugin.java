@@ -195,6 +195,12 @@ public class StudioPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void restarted(PluginCall call) {
+        call.resolve(new JSObject().put("yes", MainActivity.restarted));
+        MainActivity.restarted = false;
+    }
+
+    @PluginMethod
     public void keepAwake(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         getActivity().runOnUiThread(() -> {
