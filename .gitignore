@@ -13,3 +13,16 @@ release
 *.p12
 *.apk
 *.aab
+
+# The server's own set-up, made by server/setup.sh. Not secret keys, but yours, so they stay out of this public repository
+android/app/google-services.json
+server/owner.json
+server/site/*.html
+server/.firebaserc
+server/functions/.secret*
+.firebase
+*-debug.log
+dist-cloud
+server/.started-*
+server/google-services.json
+server/firebase.auth.json

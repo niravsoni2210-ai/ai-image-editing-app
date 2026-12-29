@@ -1,0 +1,6 @@
+{
+  "functions": { "source": "functions", "codebase": "edit-studio", "ignore": ["node_modules", ".env.local", "*.log"] },
+  "firestore": { "database": "(default)", "location": "asia-south1", "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
+  "hosting": { "public": "site", "cleanUrls": true, "headers": [ { "source": "**", "headers": [ { "key": "Content-Security-Policy", "value": "default-src 'none'; style-src 'unsafe-inline'" }, { "key": "X-Content-Type-Options", "value": "nosniff" } ] } ] },
+  "emulators": { "auth": { "port": 9099 }, "firestore": { "port": 8181 }, "functions": { "port": 5001 }, "ui": { "enabled": false }, "singleProjectMode": true }
+}

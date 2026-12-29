@@ -1,0 +1,3 @@
+import text from '../legal.json'; import { Sheet } from './common';
+export type Paper = 'privacy' | 'terms'; const fill = (s: string) => s.replaceAll('{name}', __MAKER__.name || 'The maker of Edit Studio').replaceAll('{contact}', __MAKER__.contact || 'the maker of the app');
+export function Legal({ paper, onClose }: { paper: Paper; onClose: () => void }) { const p = text[paper]; return <Sheet title={p.title} onClose={onClose}><p className="note">{text.date}</p>{(p.parts as [string, string[]][]).map(([h, ps]) => <section key={h} className="stack" style={{ gap: 6 }}><h3>{h}</h3>{ps.map((q) => <p key={q}>{fill(q)}</p>)}</section>)}</Sheet>; }
