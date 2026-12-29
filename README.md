@@ -3,7 +3,7 @@
 AI photo and video editor for Android. React + TypeScript inside Capacitor, with a small Java plugin for gallery saving, sharing, the encrypted API key and files shared from other apps.
 
 - `src/engine/`: rendering, masks, healing, AI requests, video timeline and export
-- `src/engine/story.ts`: idea to video (script, voice, pictures, footage, music, assembly on the timeline); `formats.ts` holds reels and dramas, `dub.ts` fits a fixed voice to filmed lips
+- `src/engine/story.ts`: idea to video (script, voice, pictures, footage, music, assembly on the timeline); `own.ts` holds pasted scripts and adverts; `formats.ts` holds reels and dramas, `dub.ts` fits a fixed voice to filmed lips
 - `src/ui/`: screens
 - `android/app/src/main/java/com/twishiv/editstudio/`: native plugin
 - `tests/`: unit tests (`npm test`) and phone-size browser tests (`npm run e2e`, needs Playwright and ffmpeg)
@@ -23,6 +23,11 @@ Everything except the AI tools works with no internet and no key. When AI cannot
 - **Create from an idea**: script, voice, pictures or footage and music, opened in the editor.
 - **Reels**: eight kinds, with a big opening title, fast cuts, word-by-word captions, a built-in tune, post text with hashtags, and suggested ideas.
 - **Short dramas**: eight kinds, up to a minute and a half. An invented cast with fixed faces and voices, dialogue, pictures or acted scenes, and next episodes that continue the story.
+- **Storyboard**: see every picture before voices and clips are paid for. Change one with words, make a new one, use your own photo, or bring the last one back.
+- **Your own script**: paste it and every word is spoken as written. Names, feelings and directions are recognised; the AI only plans the pictures (`own.ts`).
+- **Product advert**: up to five photos of what you sell and the facts you type. It ends on your own untouched photo with name, offer and what to do.
+- **All in one go**: idea to finished video for one price shown first. If the script turns out dearer, it stops and asks.
+- **Photo to video**: one photo, eight styles, four of them free and without internet (`fromphoto.ts`).
 - **Long video to shorts**: finds the best parts of a talk of up to an hour and a half, keeps the frame on the speaker, adds a title and word-by-word captions, and saves them all in one go. Without AI, the phone can pick lively stretches by their sound instead; those have no captions.
 - **Film yourself**: the camera with your script scrolling next to it, several takes, straight into the editor. Takes are kept if the app closes.
 - **Auto edit**: for a video of somebody talking. Adds captions, pictures of what is said, zooms, sounds and quiet music. The plan and the price are shown before the pictures are made.
