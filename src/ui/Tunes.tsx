@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'; import { Pause, Play } from 'lucide-react'; import { makeTune, TUNES } from '../engine/tunes'; import { tuneMusic } from '../engine/music'; import { wav2 } from '../engine/soundfx'; import type { Music } from '../engine/video'; import { fail } from './common';
+import { useEffect, useRef, useState } from 'react'; import { Pause, Play } from './icons'; import { makeTune, TUNES } from '../engine/tunes'; import { tuneMusic } from '../engine/music'; import { wav2 } from '../engine/soundfx'; import type { Music } from '../engine/video'; import { fail } from './common';
 export function TuneRow({ now, onUse }: { now?: string; onUse: (m: Music) => void }) {
   const [busy, setBusy] = useState(''), [on, setOn] = useState(''), au = useRef<HTMLAudioElement | null>(null), gone = useRef(false), ask = useRef(0); const stop = () => { ask.current++; if (au.current) { au.current.pause(); URL.revokeObjectURL(au.current.src); au.current = null; } if (!gone.current) setOn(''); }; useEffect(() => { gone.current = false; return () => { gone.current = true; stop(); }; }, []);
   // Hearing a tune does not change the video.

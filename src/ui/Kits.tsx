@@ -1,4 +1,4 @@
-import { useState } from 'react'; import { Plus, Trash2 } from 'lucide-react'; import { dressIn, Kit, KIT_PARTS, KitPart, makeKit, partsOf } from '../engine/kits'; import type { VideoDoc } from '../engine/video'; import { useSettings } from '../settings'; import { Sheet, toast } from './common';
+import { useState } from 'react'; import { Plus, Trash2 } from './icons'; import { dressIn, Kit, KIT_PARTS, KitPart, makeKit, partsOf } from '../engine/kits'; import type { VideoDoc } from '../engine/video'; import { useSettings } from '../settings'; import { Sheet, toast } from './common';
 const WORDS: Record<KitPart, string> = { text: 'title style', cap: 'caption style', look: 'colour look', music: 'music' };
 const listed = (k: Kit) => { const p = partsOf(k).map((q) => WORDS[q]), s = p.join(', '); return s ? s[0].toUpperCase() + s.slice(1) : 'Colours only'; };
 const Dots = ({ k }: { k: Kit }) => <span className="row" style={{ gap: 4, padding: '12px 12px 6px' }}>{(k.colors.length ? k.colors : ['#8a8a8a']).slice(0, 6).map((c) => <i key={c} style={{ width: 18, height: 18, borderRadius: 9, background: c, boxShadow: 'inset 0 0 0 1px #0003' }} />)}</span>;

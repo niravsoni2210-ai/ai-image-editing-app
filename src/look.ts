@@ -1,0 +1,8 @@
+/** Which colours a screen has: light or dark as chosen or as the phone is set, and always neutral grey where pictures are judged. */
+import { SystemBars, SystemBarsStyle } from '@capacitor/core'; import { useLayoutEffect, useState } from 'react'; import { isNative } from './native'; import { useSettings } from './settings';
+export type Theme = 'auto' | 'light' | 'dark'; export type World = 'photo' | 'video' | 'ai' | '';
+const WORLD: Record<string, World> = { photo: 'photo', collage: 'photo', swipe: 'photo', batch: 'photo', best: 'photo', video: 'video', shorts: 'video', film: 'video', story: 'ai' }, night = matchMedia('(prefers-color-scheme:dark)');
+export const lookFor = (screen: string, theme: Theme, dark: boolean) => { const world = WORLD[screen] || ''; return { world, look: world === 'photo' || world === 'video' ? 'edit' : theme === 'auto' ? (dark ? 'dark' : 'light') : theme }; };
+export function useLook(screen: string) { const theme = useSettings((s) => s.theme), [dark, setDark] = useState(night.matches), { world, look } = lookFor(screen, theme, dark);
+  useLayoutEffect(() => { const f = () => setDark(night.matches); night.addEventListener('change', f); return () => night.removeEventListener('change', f); }, []);
+  useLayoutEffect(() => { const d = document.documentElement; d.dataset.look = look; d.dataset.world = world; document.querySelector('meta[name=theme-color]')?.setAttribute('content', look === 'light' ? '#ffffff' : look === 'dark' ? '#121212' : '#242424'); if (isNative) void SystemBars.setStyle({ style: look === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {}); }, [look, world]); }

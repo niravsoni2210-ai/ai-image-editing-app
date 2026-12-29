@@ -4,13 +4,14 @@ AI photo and video editor for Android. React + TypeScript inside Capacitor, with
 
 - `src/engine/`: rendering, masks, healing, AI requests, video timeline and export
 - `src/engine/story.ts`: idea to video (script, voice, pictures, footage, music, assembly on the timeline); `own.ts` holds pasted scripts and adverts; `formats.ts` holds reels and dramas, `dub.ts` fits a fixed voice to filmed lips
-- `src/ui/`: screens
+- `src/ui/`: screens. `icons.tsx` holds the app's own two-tone icons, `Art.tsx` the logo and home pictures
+- `src/look.ts`: which colours a screen has; `src/styles.css` opens with the colours themselves
 - `android/app/src/main/java/com/twishiv/editstudio/`: native plugin
 - `tests/`: unit tests (`npm test`) and phone-size browser tests (`npm run e2e`, needs Playwright and ffmpeg)
 
 ## What it does
 
-The home screen has three ways to start (a photo, a video, or AI), your projects, and four common tools; the rest are under All tools. Each editor shows its most used tools, with the others under More. Google AI is connected once, the first time an AI tool is used.
+The home screen has three ways to start, each with its own colour that stays with it everywhere: pink for photos, blue for videos, yellow for AI. Below them are your last projects and four common tools; the bar at the bottom opens all projects and all tools. The app is light or dark like the phone, or as chosen in Settings. The editors are always plain grey, so the colours of a picture are judged fairly. Each editor shows its most used tools, with the others under More. Google AI is connected once, the first time an AI tool is used.
 
 Everything except the AI tools works with no internet and no key. When AI cannot be used, the app opens on the ordinary tools.
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'; import { ImagePlus, Plus, Trash2, X } from 'lucide-react'; import { getAsset, putAsset } from '../db'; import { decode, importFile, toBlob } from '../engine/canvas'; import { FONTS } from '../engine/layers'; import { useSettings } from '../settings'; import { fail, log, pick, toast } from './common';
+import { useState } from 'react'; import { ImagePlus, Plus, Trash2, X } from './icons'; import { getAsset, putAsset } from '../db'; import { decode, importFile, toBlob } from '../engine/canvas'; import { FONTS } from '../engine/layers'; import { useSettings } from '../settings'; import { fail, log, pick, toast } from './common';
 async function addFont(id: string, name: string, asset: string) { if (FONTS.some((f) => f.id === id)) return; const face = new FontFace(id, await (await getAsset(asset)).arrayBuffer()); await face.load(); document.fonts.add(face); FONTS.push({ id, label: name, weight: 400, own: asset }); }
 export const loadOwnFonts = () => Promise.all(useSettings.getState().fonts.map((f) => addFont(f.id, f.name, f.asset).catch(log)));
 /** Adds a font file from the phone and returns its id. */

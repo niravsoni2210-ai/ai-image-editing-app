@@ -1,4 +1,4 @@
-import { useState } from 'react'; import { ArrowLeft, Images, LayoutTemplate, Trash2 } from 'lucide-react'; import { Own, Template, TEMPLATES, wordsIn } from '../engine/templates'; import { layout } from '../engine/video'; import { useSettings } from '../settings'; import { IB, Sheet, toast } from './common'; import { Poster } from './Poster';
+import { useState } from 'react'; import { ArrowLeft, Images, LayoutTemplate, Trash2 } from './icons'; import { Own, Template, TEMPLATES, wordsIn } from '../engine/templates'; import { layout } from '../engine/video'; import { useSettings } from '../settings'; import { IB, Sheet, toast } from './common'; import { Poster } from './Poster';
 /** Choose a ready video, fill in its words, then its photos. */
 export function Templates({ onClose, onUse, onOwn }: { onClose: () => void; onOwn: (t: Own, words: string[]) => void; onUse: (t: Template, words: string[]) => void }) {
   const [t, setT] = useState<Template | null>(null), [w, setW] = useState<string[]>([]), [o, setO] = useState<Own | null>(null), s = useSettings();

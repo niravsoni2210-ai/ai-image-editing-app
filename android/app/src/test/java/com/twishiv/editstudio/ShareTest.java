@@ -200,4 +200,11 @@ public class ShareTest {
         plugin.pasted(c);
         assertEquals("copied words", c.ok.optString("text"));
     }
+
+    @Test
+    public void aStoppedPageStartsAgainButNotInCircles() {
+        org.junit.Assert.assertTrue(MainActivity.mayRestart(0, 5));
+        org.junit.Assert.assertFalse(MainActivity.mayRestart(1000, 6000));
+        org.junit.Assert.assertTrue(MainActivity.mayRestart(1000, 30000));
+    }
 }

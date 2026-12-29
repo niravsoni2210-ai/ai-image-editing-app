@@ -1,4 +1,4 @@
-import { useState } from 'react'; import { ClipboardPaste } from 'lucide-react'; import { create } from 'zustand'; import { Sheet, toast, useApp } from './common'; import { overCap, useKey, useSettings } from '../settings'; import { AiError, checkKey, SCRIPT_MODEL } from '../engine/ai'; import { pasteText } from '../native';
+import { useState } from 'react'; import { ClipboardPaste } from './icons'; import { create } from 'zustand'; import { Sheet, toast, useApp } from './common'; import { overCap, useKey, useSettings } from '../settings'; import { AiError, checkKey, SCRIPT_MODEL } from '../engine/ai'; import { pasteText } from '../native';
 const g = create<{ ask: null | { done: (ok: boolean) => void } }>(() => ({ ask: null }));
 /** Asks once for the Google key and for consent. After that nothing asks again. */
 export const connectAi = () => new Promise<boolean>((done) => g.setState({ ask: { done } }));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'; import { Share2 } from 'lucide-react'; import { hint, Post, sameKind, SOCIAL } from '../engine/social'; import { isNative, shareTo, SocialApp, socialApps } from '../native'; import { fail, log, toast } from './common';
+import { useEffect, useState } from 'react'; import { Share2 } from './icons'; import { hint, Post, sameKind, SOCIAL } from '../engine/social'; import { isNative, shareTo, SocialApp, socialApps } from '../native'; import { fail, log, toast } from './common';
 export interface Sent { uri: string; mime: string }
 /** Buttons for the social apps on this phone. The files are already in the gallery, nothing is saved twice and nothing is posted by itself. */
 export function SharePanel({ files, text = '', seconds, tall }: { files: Sent[]; text?: string; seconds?: number; tall?: boolean }) {
