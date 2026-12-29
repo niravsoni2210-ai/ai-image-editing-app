@@ -1,0 +1,1 @@
+{ "indexes": [], "fieldOverrides": [ { "collectionGroup": "files", "fieldPath": "until", "ttl": true, "indexes": [] }, { "collectionGroup": "granted", "fieldPath": "until", "ttl": true, "indexes": [] } ] }

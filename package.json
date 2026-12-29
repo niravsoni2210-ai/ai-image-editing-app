@@ -1,16 +1,19 @@
 {
   "name": "edit-studio",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "server-test": "cd server && node test-env.mjs && npm ci --prefix functions && npx -y firebase-tools@16 emulators:exec --project demo-edit-studio \"node test.mjs\"",
+    "account-test": "CLOUD_API=http://127.0.0.1:5001/demo-edit-studio/asia-south1/api vite build --outDir dist-cloud && cd server && node test-env.mjs && npm ci --prefix functions && npx -y firebase-tools@16 emulators:exec --project demo-edit-studio \"node ../tests/account.cjs\"",
     "sync": "npm run build && cap sync android",
     "e2e": "vite build && node tests/photo.cjs && node tests/share.cjs && node tests/video.cjs && node tests/extra.cjs && node tests/touch.cjs && node tests/objects.cjs && node tests/motion.cjs && node tests/story.cjs && node tests/ui.cjs && node tests/connect.cjs && node tests/joins.cjs && for t in 'studio a' 'studio b' 'studio c' 'studio2 a' 'studio2 b' 'studio2 c' 'studio2 d' 'studio3 a' 'studio3 b' 'studio3 c' 'studio3 d' 'more a' 'more b' 'more c' 'more d' 'reels a' 'reels b' 'reels c' 'creator a' 'creator b' 'creator c' 'creator d' 'creator e' 'gaps a' 'gaps b' 'gaps c' 'gaps d' 'gaps e' 'gaps f' 'gaps g' 'gaps h' 'pending a' 'pending b' 'pending c' 'offline a' 'offline b' 'offline c' 'offline d' 'fresh a' 'fresh b' 'fresh c' 'fresh d' 'fresh e' 'fresh f' 'nine a' 'nine b' 'nine c' 'nine d' 'nine e' 'board a' 'board b' 'board c' 'board d'; do set -- $t; node tests/$1.cjs $2 || exit 1; done"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^9.0.0",
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",

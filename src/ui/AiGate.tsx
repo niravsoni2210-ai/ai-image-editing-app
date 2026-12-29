@@ -1,14 +1,15 @@
-import { useState } from 'react'; import { ClipboardPaste } from './icons'; import { create } from 'zustand'; import { Sheet, toast, useApp } from './common'; import { overCap, useKey, useSettings } from '../settings'; import { AiError, checkKey, SCRIPT_MODEL } from '../engine/ai'; import { pasteText } from '../native';
-const g = create<{ ask: null | { done: (ok: boolean) => void } }>(() => ({ ask: null }));
-/** Asks once for the Google key and for consent. After that nothing asks again. */
-export const connectAi = () => new Promise<boolean>((done) => g.setState({ ask: { done } }));
-/** Checks key, spending limit and one-time consent before anything leaves the phone. */
+import { useState } from 'react'; import { ClipboardPaste } from './icons'; import { create } from 'zustand'; import { Sheet, toast, useApp } from './common'; import { aiKey, overCap, tooDear, useKey, useSettings } from '../settings'; import { hasCloud } from '../cloud'; import { SignIn } from './SignIn'; import { ACCOUNT, AiError, checkKey, SCRIPT_MODEL } from '../engine/ai'; import { pasteText } from '../native';
+const g = create<{ ask: null | { own: boolean; done: (ok: boolean) => void } }>(() => ({ ask: null }));
+/** Signs in, or asks for an own Google key where there is no server or the person prefers that. Consent is part of both. After that nothing asks again. */
+export const connectAi = (own = !hasCloud) => new Promise<boolean>((done) => g.setState({ ask: { own, done } }));
+/** Checks account or key, credits or spending limit, and one-time consent before anything leaves the phone. */
 export async function aiReady(usd: number): Promise<boolean> {
-  if (overCap(usd)) { toast(`This would pass your monthly AI limit of $${useSettings.getState().cap}. Change it in Settings.`, { bad: true, action: { label: 'Settings', run: () => useApp.getState().go({ p: 'settings' }) } }); return false; }
-  return (useKey.getState().key && useSettings.getState().consent) || connectAi();
+  const poor = () => { const on = aiKey() === ACCOUNT; toast(tooDear(), { bad: true, action: { label: on ? 'Account' : 'Settings', run: () => useApp.getState().go({ p: on ? 'account' : 'settings' }) } }); return false; };
+  if (aiKey() && overCap(usd)) return poor(); if (aiKey() === ACCOUNT) return true; if (useKey.getState().key && useSettings.getState().consent) return true;
+  return (await connectAi(!hasCloud || !!useKey.getState().key)) && (!overCap(usd) || poor());
 }
 const looksRight = (k: string) => k.length >= 20 && !/\s/.test(k);
-export function AiGate() { const ask = g((s) => s.ask); return ask && <Connect end={(ok) => { g.setState({ ask: null }); ask.done(ok); }} />; }
+export function AiGate() { const ask = g((s) => s.ask); const end = (ok: boolean) => { g.setState({ ask: null }); ask!.done(ok); }; return ask && (ask.own ? <Connect end={end} /> : <SignIn end={end} />); }
 function Connect({ end }: { end: (ok: boolean) => void }) {
   const key = useKey(), [v, setV] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState(''), k = v.trim();
   const paste = async () => { try { const t = (await pasteText()).trim(); if (looksRight(t)) { setV(t); setBad(''); return; } } catch { /* not allowed, or nothing copied */ } setBad('No key was copied. Copy it first, then tap Paste.'); };
