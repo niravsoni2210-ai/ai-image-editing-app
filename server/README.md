@@ -19,7 +19,7 @@ You need an **empty** Firebase project on the Blaze plan (it asks for a card) an
 git clone https://github.com/niravsoni2210-ai/ai-image-editing-app && bash ai-image-editing-app/server/setup.sh
 ```
 
-It asks for the project, your public name and contact address, your own Google address and the key. At the end it downloads `google-services.json` and `owner.json`. Put them in `android/app/` and `server/`, then build the app. Neither file belongs in git.
+If the project belongs to a company account, the script also gives the server the rights that such projects withhold. It asks for the project, your public name and contact address, your own Google address and the key. At the end it downloads `google-services.json` and `owner.json`. Put them in `android/app/` and `server/`, then build the app. Neither file belongs in git.
 
 Set a budget alert too: Google Cloud console, Billing, Budgets and alerts. An alert tells you, it does not stop spending. What stops AI spending is the limit per day on the Owner page.
 

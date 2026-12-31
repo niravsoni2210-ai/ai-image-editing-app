@@ -3,6 +3,8 @@
 # Safe to run again: every step looks at what is there already.
 set -euo pipefail
 cd "$(dirname "$0")"
+# gcloud must never wait for an answer to a question that is not shown.
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1
 FB="npx -y firebase-tools@16"; REGION=asia-south1; PACKAGE=com.twishiv.editstudio
 SHAS="C977B8F17FC6950B8458CF7A62C8723122F0FFC4 BCC536D9FF69CD694E1FF9E7528E9C68E01EF2300D4842139CBE9BD162DB41A8" # who signs the app; public, not a secret
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -10,6 +12,7 @@ stop() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 ask() { local v=""; while [ -z "$v" ]; do read -r -p "$1: " v; done; printf '%s' "$v"; }
 
 say "1 of 8  Your project"
+ERR="$(mktemp)"; trap 'rm -f "$ERR"' EXIT
 has() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 has "$($FB login:list 2>/dev/null || true)" "Logged in" || $FB login --no-localhost
 P="${1:-$(ask 'Project ID (Firebase console, Project settings)')}"
@@ -37,7 +40,15 @@ if ! grep -qs OWNER_EMAIL "functions/.env.$P"; then
 fi
 
 say "3 of 8  Switching on the Google services that are needed"
-gcloud services enable --project "$P" firebase.googleapis.com identitytoolkit.googleapis.com firestore.googleapis.com cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com playintegrity.googleapis.com firebasehosting.googleapis.com
+gcloud services enable --project "$P" firebase.googleapis.com identitytoolkit.googleapis.com firestore.googleapis.com cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com playintegrity.googleapis.com firebasehosting.googleapis.com compute.googleapis.com
+# New projects give the account that builds and runs the server no rights at all. It needs these: build, read and write the credits, look up who signs in.
+RUNS="$(gcloud projects describe "$P" --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
+for ROLE in cloudbuild.builds.builder datastore.user firebaseauth.admin; do
+  for TRY in 1 2 3 4 5 6; do # the account itself can take a minute to appear
+    if gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$RUNS" --role "roles/$ROLE" --condition=None >/dev/null 2>"$ERR"; then break; fi
+    if [ "$TRY" = 6 ]; then cat "$ERR" >&2; stop "the server's account could not be given the role $ROLE."; fi; sleep "${WAIT:-10}"
+  done
+done
 
 say "4 of 8  Your Google AI key"
 if gcloud secrets versions access latest --secret GEMINI_KEY --project "$P" >/dev/null 2>&1; then echo "Already saved."; else
@@ -64,8 +75,8 @@ $FB deploy --only firestore,functions,hosting --project "$P" --force
 gcloud run services update api --region "$REGION" --project "$P" --no-invoker-iam-check --quiet
 
 say "8 of 8  Checking"
-GOT="$(curl -s -o /dev/null -w '%{http_code}' "https://$REGION-$P.cloudfunctions.net/api/me" || true)"
-[ "$GOT" = "401" ] || stop "the server answers $GOT instead of asking to sign in. Copy everything above into the chat."
+GOT="$(curl -s -w ' %{http_code}' "https://$REGION-$P.cloudfunctions.net/api/me" || true)"
+has "$GOT" '"code":"account"' || stop "the server answers $GOT instead of asking to sign in. Copy everything above into the chat."
 rm -f google-services.json; $FB apps:sdkconfig ANDROID "$A" --project "$P" --out google-services.json >/dev/null
 grep -q '"client_type": *3' google-services.json || echo "Note: Google sign-in is not in the file yet. Check Firebase console, Authentication, Sign-in method, Google, then run this again."
 # The key inside the app is public. It must open sign-in only, never AI on your bill.
