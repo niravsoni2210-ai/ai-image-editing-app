@@ -59,7 +59,7 @@ $FB deploy --only auth --config firebase.auth.json --project "$P"; rm -f firebas
 curl -fsS -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.phoneNumber.enabled,smsRegionConfig" -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $P" -H 'Content-Type: application/json' -d '{"signIn":{"phoneNumber":{"enabled":true}},"smsRegionConfig":{"allowlistOnly":{"allowedRegions":["IN"]}}}' >/dev/null || echo "Phone sign-in could not be switched on. Do it by hand: Firebase console, Authentication, Sign-in method, Phone."
 
 say "7 of 8  The server. This takes a few minutes"
-node site.mjs; (cd functions && npm ci --no-audit --no-fund)
+mkdir -p site; node site.mjs; (cd functions && npm ci --no-audit --no-fund)
 $FB deploy --only firestore,functions,hosting --project "$P" --force
 
 say "8 of 8  Checking"
