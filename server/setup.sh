@@ -61,6 +61,7 @@ curl -fsS -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/
 say "7 of 8  The server. This takes a few minutes"
 mkdir -p site; node site.mjs; (cd functions && npm ci --no-audit --no-fund)
 $FB deploy --only firestore,functions,hosting --project "$P" --force
+gcloud run services update api --region "$REGION" --project "$P" --no-invoker-iam-check --quiet
 
 say "8 of 8  Checking"
 GOT="$(curl -s -o /dev/null -w '%{http_code}' "https://$REGION-$P.cloudfunctions.net/api/me" || true)"
