@@ -4,6 +4,10 @@
   "webDir": "dist",
   "loggingBehavior": "debug",
   "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": ["google.com", "phone"]
+    },
     "SystemBars": {
       "style": "DEFAULT"
     }

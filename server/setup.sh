@@ -55,6 +55,10 @@ if gcloud secrets versions access latest --secret GEMINI_KEY --project "$P" >/de
   echo "Paste the key from aistudio.google.com/apikey. It is kept in Google's Secret Manager, never in the app or the code."
   $FB functions:secrets:set GEMINI_KEY --project "$P"
 fi
+# Try the key once. Asking for the list of models is free. The key goes in through a file handle, so it never shows in a list of running programs.
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -H @<(printf 'x-goog-api-key: %s' "$(gcloud secrets versions access latest --secret GEMINI_KEY --project "$P")") https://generativelanguage.googleapis.com/v1beta/models || true)"
+[ "$CODE" = "200" ] || stop "Google does not accept the saved AI key (answer $CODE). Save it again with: $FB functions:secrets:set GEMINI_KEY --project $P"
+echo "Google accepts the key."
 
 say "5 of 8  The Android app"
 app_id() { $FB apps:list ANDROID --project "$P" --json 2>/dev/null | PKG="$PACKAGE" node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=(JSON.parse(s).result||[]).find(x=>x.packageName===process.env.PKG||x.namespace===process.env.PKG);console.log(a?a.appId:"")})'; }
